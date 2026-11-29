@@ -15,7 +15,8 @@ export const selectionSchema = z.object({
 })
 export const activeListSchema = z.object({ items: z.record(z.string(), selectionSchema) })
 export const orderingSchema = z.object({ revision: z.number().int().nonnegative() })
-export const householdSchema = z.object({ memberUids: z.array(z.string()).length(2) })
+// The two-member policy is enforced by the provisioning script, not by clients.
+export const householdSchema = z.object({ memberUids: z.array(z.string()).min(1) })
 
 export interface Section extends z.infer<typeof sectionSchema> {
   id: string

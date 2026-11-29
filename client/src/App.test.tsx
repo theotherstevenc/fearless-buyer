@@ -14,13 +14,13 @@ vi.mock('./context/useAuth', () => ({
 }))
 const connectivity = vi.hoisted(() => ({ isOnline: true }))
 vi.mock('./hooks/useConnectivity', () => ({ useConnectivity: () => connectivity.isOnline }))
-const householdState = vi.hoisted(() => ({ hasPendingWrites: false }))
+const householdState = vi.hoisted(() => ({ invalidCount: 0 }))
 vi.mock('./hooks/useHousehold', () => ({
   useHousehold: () => ({
     data: fixtureData,
     isLoading: false,
     isFromCache: false,
-    hasPendingWrites: householdState.hasPendingWrites,
+    invalidCount: householdState.invalidCount,
     error: null,
     retry: vi.fn(),
   }),
@@ -37,7 +37,7 @@ vi.mock('./services/groceries', () => ({
 
 beforeEach(() => {
   connectivity.isOnline = true
-  householdState.hasPendingWrites = false
+  householdState.invalidCount = 0
   vi.mocked(signOut).mockReset().mockResolvedValue(undefined)
 })
 
@@ -55,11 +55,12 @@ describe('App', () => {
     expect(screen.getAllByText('List changes will sync when you reconnect.')).toHaveLength(2)
   })
 
-  it('keeps store controls enabled while list changes sync', () => {
-    householdState.hasPendingWrites = true
+  it('pauses store changes but keeps shopping available while invalid rows are hidden', () => {
+    householdState.invalidCount = 1
     render(<App />)
-    expect(screen.getByRole('button', { name: 'Add item' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Manage store and catalog' })).toBeEnabled()
+    expect(screen.getByText(/Some store items could not be read/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add item' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Manage store and catalog' })).toBeDisabled()
   })
 
   it('keeps the catalog usable while a selection is still syncing', async () => {

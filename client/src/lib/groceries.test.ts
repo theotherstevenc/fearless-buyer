@@ -1,8 +1,9 @@
+import { FirebaseError } from 'firebase/app'
 import { describe, expect, it } from 'vitest'
 
 import { activeListSchema } from '../schemas/models'
 import { fixtureData } from '../test/fixtures'
-import { changeSelection, groupGroceries } from './groceries'
+import { changeSelection, getErrorMessage, groupGroceries } from './groceries'
 
 describe('groupGroceries', () => {
   it('uses store route and custom item order rather than alphabetical order', () => {
@@ -55,6 +56,33 @@ describe('activeListSchema', () => {
   it.each([0, -1, 1.5, NaN])('rejects invalid quantity %s', (quantity) => {
     expect(activeListSchema.safeParse({ items: { lemons: { quantity, completed: false } } }).success).toBe(
       false,
+    )
+  })
+})
+
+describe('getErrorMessage', () => {
+  it('describes Firebase errors by code with load or save wording', () => {
+    const offline = new FirebaseError('unavailable', 'Failed to get document because the client is offline.')
+    expect(getErrorMessage(offline, 'load')).toBe(
+      'Could not load your household. Check your connection and try again.',
+    )
+    expect(getErrorMessage(offline)).toBe('Could not save. Check your connection and try again.')
+    expect(
+      getErrorMessage(new FirebaseError('permission-denied', 'Missing or insufficient permissions.')),
+    ).toBe('Your account does not have access to this household.')
+    expect(getErrorMessage(new FirebaseError('internal', 'INTERNAL ASSERTION FAILED'))).toBe(
+      'Could not save. Please try again.',
+    )
+  })
+
+  it('hides schema details and keeps app-written messages', () => {
+    const invalid = activeListSchema.safeParse({ items: 'none' })
+    expect(invalid.success).toBe(false)
+    expect(getErrorMessage(invalid.error, 'load')).toBe(
+      'Could not load your household. Some household data is invalid.',
+    )
+    expect(getErrorMessage(new Error('This item was removed from the list.'))).toBe(
+      'This item was removed from the list.',
     )
   })
 })
