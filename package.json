@@ -19,9 +19,10 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "typecheck": "tsc -p tsconfig.node.json --noEmit",
     "test": "npm test -w client",
     "test:rules": "firebase emulators:exec --only auth,firestore --project demo-fearless-buyer \"vitest run --config vitest.emulator.config.ts\"",
-    "validate": "npm run lint && npm run format:check && npm run build && npm test && npm run test:rules",
+    "validate": "npm run lint && npm run format:check && npm run typecheck && npm run build && npm test && npm run test:rules",
     "setup:local": "tsx scripts/setupLocal.ts",
     "setup:production": "tsx scripts/setupProduction.ts",
     "rehearse:production": "firebase emulators:exec --only auth,firestore --project demo-fearless-buyer-rehearsal \"tsx scripts/setupProduction.ts --project demo-fearless-buyer-rehearsal --member one@example.test --member two@example.test --seed\""
@@ -41,7 +42,8 @@
     "tsx": "^4.20.0",
     "typescript-eslint": "^8.46.0",
     "vite": "^8.3.8",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.1",
+    "zod": "^4.6.7"
   },
   "overrides": {
     "@grpc/grpc-js": "^1.14.0"

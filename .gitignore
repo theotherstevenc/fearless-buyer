@@ -5,6 +5,8 @@ dist/
 .env*
 !.env.example
 .secret.local
+*.local.md
+docs/list.md
 *.pem
 *.key
 *service-account*.json

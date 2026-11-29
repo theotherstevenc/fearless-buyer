@@ -120,6 +120,18 @@ describe('App', () => {
     expect(signOut).toHaveBeenCalledOnce()
   })
 
+  it('signs out while offline', async () => {
+    connectivity.isOnline = false
+    render(<App />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+    const dialog = screen.getByRole('dialog', { name: 'Sign out?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Sign out' }))
+
+    expect(signOut).toHaveBeenCalledOnce()
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('shows a retryable sign-out error inside the confirmation', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.mocked(signOut).mockRejectedValueOnce(new Error('Could not sign out. Please try again.'))
