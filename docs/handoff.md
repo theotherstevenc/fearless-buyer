@@ -19,20 +19,22 @@ Dated session history from before this split is in Git
   seed catalog.
 - Roadmap: `architecture-review.md` §4, one branch per step.
   - Done: 1 Hygiene (#5), 2 CI (#6), 3 Resilience (#12), 4 Offline (#13),
-    5 Docs (#14), 6 Structure (#15).
-  - In progress: 7 Hardening (report-only CSP, `Permissions-Policy`, and the
-    write-only `errors` log).
-  - Next: 8 As needed.
-- The Step 4 offline app shell and update banner reach phones only once Hosting
-  is redeployed from `main` (each deploy needs approval).
+    5 Docs (#14), 6 Structure (#15), 7 Hardening (#16).
+  - Next: 8 As needed. Paused here on 2026-11-28.
+- Not yet deployed (each deploy needs approval): the Step 4 offline app shell
+  and update banner, and the Step 7 headers and error log. Step 7 changed
+  `firestore.rules`, so deploy the rules before Hosting:
+  `firebase deploy --only firestore:rules`, then `npm run build` and
+  `firebase deploy --only hosting`.
 
 ## Start next session with
 
-1. On `main`, pull, then create a branch for the next roadmap step.
-2. Start the next step and plan it in detail when you start it.
-   - Step 8 (As needed): Dependabot majors #8–#11, an immediate mouse drag on
-     desktop instead of the 300 ms hold, quantity UI, search, and seed import
-     tooling.
+1. Decide whether to deploy `main` first (see Status), so phones get Steps 4
+   and 7 and the CSP trial starts collecting reports.
+2. On `main`, pull, then create a branch per Step 8 item and plan each one when
+   you start it. Suggested order: Dependabot majors #8–#11, one PR at a time;
+   then an immediate mouse drag on desktop instead of the 300 ms hold; then
+   quantity UI, search, and seed import tooling as wanted.
 3. After the next deploy, run the release checklist below on a phone. Deploy
    the rules too (`errors` is new), then check `households/home/errors` in the
    Firebase console for CSP violations. When it stays clean for a week or so,
