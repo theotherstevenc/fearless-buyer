@@ -1,0 +1,96 @@
+# Fearless Buyer handoff
+
+The short "where are we" file. Update it at the end of each working session
+and keep it under about 100 lines. Durable knowledge lives elsewhere:
+
+- [`product.md`](product.md): what the app does (v1 behavior)
+- [`architecture.md`](architecture.md): how it's built
+- [`decisions/`](decisions/): why, as short ADRs
+- [`architecture-review.md`](architecture-review.md): the review and the roadmap
+- [`../README.md`](../README.md): setup, development, validation, and deploying
+
+Dated session history from before this split is in Git
+(`git log --follow docs/handoff.md`).
+
+## Status
+
+- v1 is live at https://fearless-buyer.web.app (Firebase project
+  `fearless-buyer`). The household `home` has both members and the 69-item
+  seed catalog.
+- Roadmap: `architecture-review.md` §4, one branch per step.
+  - Done: 1 Hygiene (#5), 2 CI (#6), 3 Resilience (#12), 4 Offline (#13).
+  - In progress: 5 Docs.
+  - Next: 6 Structure, 7 Hardening, 8 As needed.
+- The Step 4 offline app shell and update banner reach phones only once Hosting
+  is redeployed from `main` (each deploy needs approval).
+
+## Start next session with
+
+1. On `main`, pull, then create a branch for the next roadmap step.
+2. Start the next step and plan it in detail when you start it.
+   - Step 6 (Structure): `useOperation`, a generic confirm dialog, a smaller
+     `StoreManager`, a shared `sortSections`, and possibly
+     `StaleRevisionError`.
+   - Step 7 (Hardening): a CSP in report-only mode first, then lightweight error
+     capture.
+   - Step 8 (As needed): Dependabot majors #8–#11, an immediate mouse drag on
+     desktop instead of the 300 ms hold, quantity UI, search, and seed import
+     tooling.
+3. After the next deploy, run the release checklist below on a phone.
+
+## Release checklist
+
+Run after each production deploy, on a phone (iPhone 13 mini is the smallest
+target). Note anything that fails as an open item.
+
+- [ ] **Airplane mode:** load the app from the home screen, enable airplane mode,
+      force-quit it, then reopen. It opens. Check items off, reconnect, and
+      confirm they sync to the other device.
+- [ ] **Update banner:** after a later deploy, the "new version" banner appears
+      and reloads only when tapped.
+- [ ] **Two-person sync:** choose, check, remove, and New list on one device and
+      watch the other. Edit the store layout on both at once; one gets a
+      "try again" message and nothing is lost.
+- [ ] **Offline errors:** offline, the header reads "Offline Buyer", and store
+      management and New list are disabled. List changes still work.
+- [ ] **Sign out:** online and synced, sign out, then sign back in; data reloads
+      from the server. Offline, sign-out keeps the cached data.
+- [ ] **Layout:** the header and tabs condense when scrolling, sticky store
+      manager headings fade, card corners stay rounded, and dialog headers stay
+      fixed. Inputs don't zoom on iOS. Section pickers close with "✓ Moved" or
+      "✓ Added". The favicon and home-screen icon look right.
+- [ ] **Selection:** rapid catalog taps each animate out, and none come back.
+- [ ] **Reordering:** a long-press drag works on touch, and the arrow buttons
+      work from a keyboard.
+- [ ] **Dark mode:** switch the system theme while the app is open; it follows.
+- [ ] **VoiceOver:** tabs, checkboxes, row actions, dialogs, and the connection
+      announcements read sensibly in a logical order.
+
+## Open items
+
+- Phone checks from the 2026-11-24 to 2026-11-27 changes haven't been
+  individually confirmed. Use the release checklist above.
+- 15 moderate dev-only `npm audit` advisories (inside `firebase-tools` and
+  `firebase-admin`) are accepted until upstream fixes them; production
+  dependencies report 0.
+- `docs/list.md` is the user's private, Git-ignored list. Leave it untouched.
+
+## Working agreements
+
+- Every commit, push, pull request, merge, and deploy needs separate, explicit
+  approval.
+- Before the first commit in a session, verify the repo-local Git identity and
+  GPG signing. Don't change the global config.
+- Branches are kebab-case with a type prefix. Commit and PR titles are
+  lowercase Conventional Commits.
+- Install tools as local devDependencies, never globally. Run npm as
+  `npm exec --yes --package=npm@11.19.0 -- npm …` after `nvm use`.
+- Don't run `setup:local` while the persisted local household exists. Stop
+  `npm run dev` with a single Ctrl-C so the emulator export completes.
+- Never point tests or scripts at the live household. Rules tests use
+  `demo-fearless-buyer-tests`. With emulators already running, use
+  `./node_modules/.bin/vitest run --config vitest.emulator.config.ts`.
+- Don't inspect production data to build features. Production provisioning or
+  data changes need explicit approval.
+- Use fictional fixtures in tests. Don't invent store facts or seed production
+  automatically.
