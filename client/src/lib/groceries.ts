@@ -5,6 +5,18 @@ import type { ActiveList, CatalogItem, GroceryGroup, Section, Selection } from '
 
 export const EMPTY_LIST: ActiveList = { items: {} }
 
+/** Thrown when a store-layout write was based on an older layout than the one now saved. */
+export class StaleRevisionError extends Error {
+  constructor() {
+    super('Your store layout just changed on another device. Please try again.')
+    this.name = 'StaleRevisionError'
+  }
+}
+
+/** Store route order: section order, then ID so ties always break the same way. */
+export const sortSections = (sections: Section[]): Section[] =>
+  [...sections].sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id))
+
 export const groupGroceries = (
   sections: Section[],
   catalog: CatalogItem[],
@@ -13,21 +25,19 @@ export const groupGroceries = (
   search = '',
 ): GroceryGroup[] => {
   const needle = search.trim().toLocaleLowerCase()
-  const groups = [...sections]
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id))
-    .map((section) => ({
-      section,
-      items: catalog
-        .filter((item) => {
-          const selected = Object.hasOwn(list.items, item.id)
-          return (
-            item.sectionId === section.id &&
-            (mode === 'manage' || (mode === 'list' ? selected : !selected)) &&
-            item.name.toLocaleLowerCase().includes(needle)
-          )
-        })
-        .sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id)),
-    }))
+  const groups = sortSections(sections).map((section) => ({
+    section,
+    items: catalog
+      .filter((item) => {
+        const selected = Object.hasOwn(list.items, item.id)
+        return (
+          item.sectionId === section.id &&
+          (mode === 'manage' || (mode === 'list' ? selected : !selected)) &&
+          item.name.toLocaleLowerCase().includes(needle)
+        )
+      })
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id)),
+  }))
   return mode === 'manage' ? groups : groups.filter((group) => group.items.length > 0)
 }
 

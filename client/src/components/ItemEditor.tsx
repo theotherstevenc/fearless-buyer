@@ -2,7 +2,8 @@ import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 
 import { useConfirmThenClose } from '../hooks/useConfirmThenClose'
-import { getErrorMessage } from '../lib/groceries'
+import { useOperation } from '../hooks/useOperation'
+import { sortSections } from '../lib/groceries'
 import { nameSchema } from '../schemas/models'
 import type { HouseholdData, Section } from '../schemas/models'
 import { saveCatalogItem } from '../services/groceries'
@@ -15,10 +16,12 @@ interface ItemEditorProps {
 }
 
 export const ItemEditor = ({ data, onClose }: ItemEditorProps) => {
-  const sections = [...data.sections].sort((a, b) => a.sortOrder - b.sortOrder)
+  const sections = sortSections(data.sections)
   const [name, setName] = useState('')
   const [pendingSectionId, setPendingSectionId] = useState<string | undefined>()
-  const [error, setError] = useState('')
+  const [nameError, setNameError] = useState('')
+  const { run, error: saveError, clearError } = useOperation()
+  const error = nameError || saveError
   const nameInputRef = useRef<HTMLInputElement>(null)
   const firstSectionRef = useRef<HTMLButtonElement>(null)
   const isBusy = !!pendingSectionId
@@ -27,7 +30,7 @@ export const ItemEditor = ({ data, onClose }: ItemEditorProps) => {
   const validateName = (): string | undefined => {
     const parsed = nameSchema.safeParse(name)
     if (parsed.success) return parsed.data
-    setError(parsed.error.issues[0].message)
+    setNameError(parsed.error.issues[0].message)
     nameInputRef.current?.focus()
     return undefined
   }
@@ -35,22 +38,20 @@ export const ItemEditor = ({ data, onClose }: ItemEditorProps) => {
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
     if (!validateName()) return
-    setError('')
+    setNameError('')
+    clearError()
     firstSectionRef.current?.focus()
   }
   const handlePick = async (section: Section) => {
     const validName = validateName()
     if (!validName) return
+    setNameError('')
     setPendingSectionId(section.id)
-    setError('')
-    try {
+    const isSaved = await run(async () => {
       await saveCatalogItem(validName, section.id, data.catalog, data.revision)
-      confirmThenClose(section.id)
-    } catch (error) {
-      console.error('Catalog save failed', error)
-      setError(getErrorMessage(error))
-      setPendingSectionId(undefined)
-    }
+    }, 'Catalog save failed')
+    if (isSaved) confirmThenClose(section.id)
+    else setPendingSectionId(undefined)
   }
   return (
     <Modal

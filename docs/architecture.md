@@ -17,21 +17,22 @@ the reasons behind the main choices are in [`decisions/`](decisions/).
 
 ## Module map (`client/src/`)
 
-| Path                           | Role                                                                                                                                                                         |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `main.tsx`                     | Mounts the app inside `ErrorBoundary` and `AuthProvider`                                                                                                                     |
-| `App.tsx`                      | Auth gate, header, tabs, connection state, sign-out, and the store manager entry point                                                                                       |
-| `lib/firebase.ts`              | SDK setup, persistent multi-tab Firestore cache, emulator wiring, and the production config guard                                                                            |
-| `lib/groceries.ts`             | Pure helpers: ordering, catalog/list projection, list changes, and `getErrorMessage`                                                                                         |
-| `schemas/models.ts`            | Zod schemas for every Firestore document and form; TypeScript types come from `z.infer`                                                                                      |
-| `services/groceries.ts`        | All Firestore writes ([ADR 002](decisions/002-plain-writes-for-list-changes.md), [ADR 006](decisions/006-services-as-module-singletons.md))                                  |
-| `services/session.ts`          | `signOutOfDevice`: sign out, and clear the local cache once changes have synced                                                                                              |
-| `hooks/useHousehold.ts`        | Live listeners for the household, sections, catalog, list, and ordering; per-document validation                                                                             |
-| `hooks/useConnectivity.ts`     | Browser online/offline state                                                                                                                                                 |
-| `hooks/useConfirmThenClose.ts` | "✓ Moved"/"✓ Added" confirmation, then the exit animation                                                                                                                    |
-| `hooks/useIsScrolledDown.ts`   | Condensing app bar, with hysteresis                                                                                                                                          |
-| `context/`                     | Auth provider, context value, and the guarded `useAuth` hook                                                                                                                 |
-| `components/`                  | `CatalogTab`, `GroceryListTab`, `StoreManager` (with `SortableRows`, `SectionPicker`, `MoveItemDialog`, `ItemEditor`), `Modal`, `LoginPage`, `UpdatePrompt`, `ErrorBoundary` |
+| Path                           | Role                                                                                                                                                                                                                                      |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main.tsx`                     | Mounts the app inside `ErrorBoundary` and `AuthProvider`                                                                                                                                                                                  |
+| `App.tsx`                      | Auth gate, header, tabs, connection state, sign-out, and the store manager entry point                                                                                                                                                    |
+| `lib/firebase.ts`              | SDK setup, persistent multi-tab Firestore cache, emulator wiring, and the production config guard                                                                                                                                         |
+| `lib/groceries.ts`             | Pure helpers: `sortSections`, catalog/list projection, list changes, `StaleRevisionError`, and `getErrorMessage`                                                                                                                          |
+| `schemas/models.ts`            | Zod schemas for every Firestore document and form; TypeScript types come from `z.infer`                                                                                                                                                   |
+| `services/groceries.ts`        | All Firestore writes ([ADR 002](decisions/002-plain-writes-for-list-changes.md), [ADR 006](decisions/006-services-as-module-singletons.md))                                                                                               |
+| `services/session.ts`          | `signOutOfDevice`: sign out, and clear the local cache once changes have synced                                                                                                                                                           |
+| `hooks/useHousehold.ts`        | Live listeners for the household, sections, catalog, list, and ordering; per-document validation                                                                                                                                          |
+| `hooks/useConnectivity.ts`     | Browser online/offline state                                                                                                                                                                                                              |
+| `hooks/useConfirmThenClose.ts` | "✓ Moved"/"✓ Added" confirmation, then the exit animation                                                                                                                                                                                 |
+| `hooks/useOperation.ts`        | Busy, error, and logging for user-triggered saves (`run`, `fail`, `clearError`)                                                                                                                                                           |
+| `hooks/useIsScrolledDown.ts`   | Condensing app bar, with hysteresis                                                                                                                                                                                                       |
+| `context/`                     | Auth provider, context value, and the guarded `useAuth` hook                                                                                                                                                                              |
+| `components/`                  | `AppHeader`, `CatalogTab`, `GroceryListTab`, `StoreManager` (with `SectionList`, `SectionItems`, `SortableRows`, `SectionPicker`, `MoveItemDialog`), `ItemEditor`, `ConfirmDialog`, `Modal`, `LoginPage`, `UpdatePrompt`, `ErrorBoundary` |
 
 Outside `client/`: `firestore.rules`, the rules tests in `tests/`,
 `scripts/setupLocal.ts` and `scripts/setupProduction.ts` (Admin SDK
@@ -72,8 +73,9 @@ Everything lives under one provisioned household, `households/{householdId}`
   These need a connection, so the UI disables them while offline, connecting,
   busy, or showing cached data.
 
-Every management transaction reads `metadata/ordering.revision`, fails if it
-doesn't match the revision the user was looking at, and writes `revision + 1`.
+Every management transaction calls `checkRevision`, which reads
+`metadata/ordering.revision` and throws `StaleRevisionError` if it doesn't match
+the revision the user was looking at, and then writes `revision + 1`.
 **This is a client convention.** The rules only check that the revision goes
 up by exactly one; they don't require structural writes to bump it. Any new
 management write must follow the same pattern

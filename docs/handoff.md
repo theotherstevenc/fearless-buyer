@@ -18,9 +18,10 @@ Dated session history from before this split is in Git
   `fearless-buyer`). The household `home` has both members and the 69-item
   seed catalog.
 - Roadmap: `architecture-review.md` §4, one branch per step.
-  - Done: 1 Hygiene (#5), 2 CI (#6), 3 Resilience (#12), 4 Offline (#13).
-  - In progress: 5 Docs.
-  - Next: 6 Structure, 7 Hardening, 8 As needed.
+  - Done: 1 Hygiene (#5), 2 CI (#6), 3 Resilience (#12), 4 Offline (#13),
+    5 Docs (#14).
+  - In progress: 6 Structure.
+  - Next: 7 Hardening, 8 As needed.
 - The Step 4 offline app shell and update banner reach phones only once Hosting
   is redeployed from `main` (each deploy needs approval).
 
@@ -28,9 +29,6 @@ Dated session history from before this split is in Git
 
 1. On `main`, pull, then create a branch for the next roadmap step.
 2. Start the next step and plan it in detail when you start it.
-   - Step 6 (Structure): `useOperation`, a generic confirm dialog, a smaller
-     `StoreManager`, a shared `sortSections`, and possibly
-     `StaleRevisionError`.
    - Step 7 (Hardening): a CSP in report-only mode first, then lightweight error
      capture.
    - Step 8 (As needed): Dependabot majors #8–#11, an immediate mouse drag on

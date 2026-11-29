@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 
-import { FolderInput, Trash2 } from 'lucide-react'
-
-import { getErrorMessage, groupGroceries } from '../lib/groceries'
+import { useOperation } from '../hooks/useOperation'
+import { groupGroceries } from '../lib/groceries'
 import type { CatalogItem, HouseholdData, Section } from '../schemas/models'
 import {
   deleteCatalogItem,
@@ -11,21 +10,15 @@ import {
   saveCatalogItem,
   saveSection,
 } from '../services/groceries'
-import { InlineNameInput } from './InlineNameInput'
-import { ManageHeading } from './ManageHeading'
+import { ConfirmDialog } from './ConfirmDialog'
 import { Modal } from './Modal'
 import { MoveItemDialog } from './MoveItemDialog'
-import { RenameButton } from './RenameButton'
-import { SortableRows } from './SortableRows'
+import { SectionItems } from './SectionItems'
+import { SectionList } from './SectionList'
+import { itemMoveButtonId, itemRenameButtonId, sectionRenameButtonId } from './storeManagerIds'
 
 const UNTITLED_ITEM_NAME = 'Untitled item'
 const UNTITLED_SECTION_NAME = 'Untitled section'
-
-const sectionRenameButtonId = (sectionId: string): string => `manage-section-rename-${sectionId}`
-const itemRenameButtonId = (itemId: string): string => `manage-item-rename-${itemId}`
-const sectionRenameFormId = (sectionId: string): string => `manage-section-rename-form-${sectionId}`
-const itemRenameFormId = (itemId: string): string => `manage-item-rename-form-${itemId}`
-const itemMoveButtonId = (itemId: string): string => `manage-item-move-${itemId}`
 const MOVED_ITEM_HIGHLIGHT_MS = 2000
 
 interface StoreManagerProps {
@@ -43,11 +36,12 @@ export const StoreManager = ({ data, isDisabled, onClose }: StoreManagerProps) =
   const [pendingFocusId, setPendingFocusId] = useState<string | undefined>()
   const [movedItem, setMovedItem] = useState<{ id: string; sectionId: string } | undefined>()
   const [announcement, setAnnouncement] = useState('')
-  const [isBusy, setIsBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { run, isBusy, error, clearError } = useOperation()
   const groups = groupGroceries(data.sections, data.catalog, data.list, 'manage')
   const disabled = isBusy || isDisabled
   const isEditingName = !!editingSectionId || !!editingItemId
+  const operate = (operation: () => Promise<void>): Promise<boolean> =>
+    run(operation, 'Store management failed')
   // Inline edits unmount their input, so return keyboard focus to the control that started them.
   useEffect(() => {
     if (!pendingFocusId) return
@@ -73,39 +67,40 @@ export const StoreManager = ({ data, isDisabled, onClose }: StoreManagerProps) =
       clearTimeout(highlightTimer)
     }
   }, [isMovedItemPlaced, movedItem, movingItem])
-  const operate = async (operation: () => Promise<void>): Promise<boolean> => {
-    setIsBusy(true)
-    setError('')
-    try {
-      await operation()
-      return true
-    } catch (error) {
-      console.error('Store management failed', error)
-      setError(getErrorMessage(error))
-      return false
-    } finally {
-      setIsBusy(false)
-    }
+  const startSectionRename = (sectionId: string) => {
+    clearError()
+    setEditingItemId(undefined)
+    setEditingSectionId(sectionId)
+  }
+  const startItemRename = (itemId: string) => {
+    clearError()
+    setEditingSectionId(undefined)
+    setEditingItemId(itemId)
   }
   const handleSectionAdd = async () => {
     let newSectionId = ''
     const isSaved = await operate(async () => {
       newSectionId = await saveSection(UNTITLED_SECTION_NAME, data.sections, data.revision)
     })
-    if (isSaved) {
-      setEditingItemId(undefined)
-      setEditingSectionId(newSectionId)
-    }
+    if (isSaved) startSectionRename(newSectionId)
   }
   const handleItemAdd = async (section: Section) => {
     let newItemId = ''
     const isSaved = await operate(async () => {
       newItemId = await saveCatalogItem(UNTITLED_ITEM_NAME, section.id, data.catalog, data.revision)
     })
-    if (isSaved) {
-      setEditingSectionId(undefined)
-      setEditingItemId(newItemId)
+    if (isSaved) startItemRename(newItemId)
+  }
+  const handleSectionDelete = async () => {
+    if (!deletingSection) return
+    if (await operate(() => removeEmptySection(deletingSection, data.revision))) {
+      if (editingSectionId === deletingSection.id) setEditingSectionId(undefined)
+      setDeletingSection(undefined)
     }
+  }
+  const handleItemDelete = async () => {
+    if (!deletingItem) return
+    if (await operate(() => deleteCatalogItem(deletingItem.id, data.revision))) setDeletingItem(undefined)
   }
   return (
     <Modal
@@ -127,148 +122,53 @@ export const StoreManager = ({ data, isDisabled, onClose }: StoreManagerProps) =
             {error}
           </p>
         )}
-        <section className="manage-section" aria-label="Store sections">
-          <ManageHeading
-            title="Sections"
-            actionLabel="Add section"
-            actionAccessibleLabel="Add section"
-            isDisabled={disabled}
-            onAction={() => void handleSectionAdd()}
-          />
-          {groups.length === 0 ? (
-            <p className="manage-empty">Add your first section to start organizing your items.</p>
-          ) : (
-            <SortableRows
-              isBusy={disabled}
-              rows={groups.map(({ section }) => ({
-                id: section.id,
-                label: section.name,
-                editor:
-                  editingSectionId === section.id ? (
-                    <InlineNameInput
-                      formId={sectionRenameFormId(section.id)}
-                      initialName={section.name}
-                      label={`Rename section ${section.name}`}
-                      onSave={(name) =>
-                        operate(async () => {
-                          await saveSection(name, data.sections, data.revision, section)
-                        })
-                      }
-                      onClose={(shouldRestoreFocus) => {
-                        setEditingSectionId(undefined)
-                        if (shouldRestoreFocus) setPendingFocusId(sectionRenameButtonId(section.id))
-                      }}
-                    />
-                  ) : undefined,
-                actions: (
-                  <>
-                    <RenameButton
-                      id={sectionRenameButtonId(section.id)}
-                      name={section.name}
-                      formId={sectionRenameFormId(section.id)}
-                      isEditing={editingSectionId === section.id}
-                      isDisabled={disabled}
-                      onEdit={() => {
-                        setError('')
-                        setEditingItemId(undefined)
-                        setEditingSectionId(section.id)
-                      }}
-                    />
-                    <button
-                      className={`icon-button ${section.itemCount > 0 ? 'is-unavailable' : ''}`}
-                      disabled={disabled || section.itemCount > 0}
-                      title={section.itemCount ? 'Move items out before removing this section' : undefined}
-                      aria-label={`Remove empty section ${section.name}`}
-                      onClick={() => {
-                        setError('')
-                        setDeletingSection(section)
-                      }}
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </>
-                ),
-              }))}
-              onReorder={(ids) => operate(() => reorder('sections', ids, data.revision))}
-            />
-          )}
-        </section>
+        <SectionList
+          sections={groups.map(({ section }) => section)}
+          editingSectionId={editingSectionId}
+          isDisabled={disabled}
+          onAdd={() => void handleSectionAdd()}
+          onStartRename={(section) => startSectionRename(section.id)}
+          onRename={(section, name) =>
+            operate(async () => {
+              await saveSection(name, data.sections, data.revision, section)
+            })
+          }
+          onFinishRename={(section, shouldRestoreFocus) => {
+            setEditingSectionId(undefined)
+            if (shouldRestoreFocus) setPendingFocusId(sectionRenameButtonId(section.id))
+          }}
+          onDelete={(section) => {
+            clearError()
+            setDeletingSection(section)
+          }}
+          onReorder={(ids) => operate(() => reorder('sections', ids, data.revision))}
+        />
         {groups.map(({ section, items }) => (
-          <section key={section.id} className="manage-section" aria-label={`${section.name} items`}>
-            <ManageHeading
-              title={section.name}
-              actionLabel="Add item"
-              actionAccessibleLabel={`Add item to ${section.name}`}
-              isDisabled={disabled}
-              onAction={() => void handleItemAdd(section)}
-            />
-            {items.length > 0 ? (
-              <SortableRows
-                isBusy={disabled}
-                rows={items.map((item) => ({
-                  id: item.id,
-                  isHighlighted: isMovedItemPlaced && movedItem?.id === item.id,
-                  label: item.name,
-                  editor:
-                    editingItemId === item.id ? (
-                      <InlineNameInput
-                        formId={itemRenameFormId(item.id)}
-                        initialName={item.name}
-                        label={`Rename ${item.name}`}
-                        onSave={(name) =>
-                          operate(async () => {
-                            await saveCatalogItem(name, item.sectionId, data.catalog, data.revision, item)
-                          })
-                        }
-                        onClose={(shouldRestoreFocus) => {
-                          setEditingItemId(undefined)
-                          if (shouldRestoreFocus) setPendingFocusId(itemRenameButtonId(item.id))
-                        }}
-                      />
-                    ) : undefined,
-                  actions: (
-                    <>
-                      <RenameButton
-                        id={itemRenameButtonId(item.id)}
-                        name={item.name}
-                        formId={itemRenameFormId(item.id)}
-                        isEditing={editingItemId === item.id}
-                        isDisabled={disabled}
-                        onEdit={() => {
-                          setError('')
-                          setEditingSectionId(undefined)
-                          setEditingItemId(item.id)
-                        }}
-                      />
-                      <button
-                        id={itemMoveButtonId(item.id)}
-                        className="icon-button"
-                        disabled={disabled}
-                        aria-label={`Move ${item.name} to another section`}
-                        onClick={() => setMovingItem(item)}
-                      >
-                        <FolderInput size={16} />
-                      </button>
-                      <button
-                        className="icon-button text-danger"
-                        disabled={disabled}
-                        aria-label={`Delete ${item.name} from catalog`}
-                        onClick={() => {
-                          setError('')
-                          setDeletingItem(item)
-                        }}
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </>
-                  ),
-                }))}
-                onReorder={(ids) => operate(() => reorder('catalog', ids, data.revision))}
-              />
-            ) : (
-              <p className="manage-empty">No items here yet.</p>
-            )}
-          </section>
+          <SectionItems
+            key={section.id}
+            section={section}
+            items={items}
+            editingItemId={editingItemId}
+            highlightedItemId={isMovedItemPlaced ? movedItem?.id : undefined}
+            isDisabled={disabled}
+            onAdd={() => void handleItemAdd(section)}
+            onStartRename={(item) => startItemRename(item.id)}
+            onRename={(item, name) =>
+              operate(async () => {
+                await saveCatalogItem(name, item.sectionId, data.catalog, data.revision, item)
+              })
+            }
+            onFinishRename={(item, shouldRestoreFocus) => {
+              setEditingItemId(undefined)
+              if (shouldRestoreFocus) setPendingFocusId(itemRenameButtonId(item.id))
+            }}
+            onMove={setMovingItem}
+            onDelete={(item) => {
+              clearError()
+              setDeletingItem(item)
+            }}
+            onReorder={(ids) => operate(() => reorder('catalog', ids, data.revision))}
+          />
         ))}
       </div>
       {movingItem && (
@@ -282,70 +182,32 @@ export const StoreManager = ({ data, isDisabled, onClose }: StoreManagerProps) =
           onClose={() => setMovingItem(undefined)}
         />
       )}
-      <Modal
+      <ConfirmDialog
         isOpen={!!deletingSection}
         title={`Delete ${deletingSection?.name ?? 'section'}?`}
         description="This removes the empty section from your store for both of you."
-        onClose={() => {
-          if (!isBusy) setDeletingSection(undefined)
-        }}
-      >
-        {error && (
-          <p role="alert" className="error mb-3">
-            {error}
-          </p>
-        )}
-        <div className="flex justify-end gap-2">
-          <button className="button-quiet" disabled={disabled} onClick={() => setDeletingSection(undefined)}>
-            Keep section
-          </button>
-          <button
-            className="button-danger"
-            disabled={disabled}
-            onClick={async () => {
-              if (
-                deletingSection &&
-                (await operate(() => removeEmptySection(deletingSection, data.revision)))
-              ) {
-                if (editingSectionId === deletingSection.id) setEditingSectionId(undefined)
-                setDeletingSection(undefined)
-              }
-            }}
-          >
-            Delete section
-          </button>
-        </div>
-      </Modal>
-      <Modal
+        cancelLabel="Keep section"
+        confirmLabel="Delete section"
+        tone="danger"
+        error={error}
+        isBusy={isBusy}
+        isConfirmDisabled={isDisabled}
+        onCancel={() => setDeletingSection(undefined)}
+        onConfirm={() => void handleSectionDelete()}
+      />
+      <ConfirmDialog
         isOpen={!!deletingItem}
         title={`Delete ${deletingItem?.name ?? 'item'}?`}
         description="This permanently removes the item from your catalog and the current list for both of you."
-        onClose={() => {
-          if (!isBusy) setDeletingItem(undefined)
-        }}
-      >
-        {error && (
-          <p role="alert" className="error mb-3">
-            {error}
-          </p>
-        )}
-        <div className="flex justify-end gap-2">
-          <button className="button-quiet" disabled={disabled} onClick={() => setDeletingItem(undefined)}>
-            Keep item
-          </button>
-          <button
-            className="button-danger"
-            disabled={disabled}
-            onClick={async () => {
-              if (deletingItem && (await operate(() => deleteCatalogItem(deletingItem.id, data.revision)))) {
-                setDeletingItem(undefined)
-              }
-            }}
-          >
-            Delete item
-          </button>
-        </div>
-      </Modal>
+        cancelLabel="Keep item"
+        confirmLabel="Delete item"
+        tone="danger"
+        error={error}
+        isBusy={isBusy}
+        isConfirmDisabled={isDisabled}
+        onCancel={() => setDeletingItem(undefined)}
+        onConfirm={() => void handleItemDelete()}
+      />
     </Modal>
   )
 }

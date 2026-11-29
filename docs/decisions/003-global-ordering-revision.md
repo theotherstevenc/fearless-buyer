@@ -21,7 +21,8 @@ if they differ, then writes `revision + 1`.
   redone.
 - **The server doesn't enforce this.** The rules only check that the revision
   rises by exactly one; they don't require a structural write to bump it.
-  Every new management write must read, check, and increment the revision in
-  the same transaction.
+  Every new management write must call `checkRevision` in
+  `services/groceries.ts` (which throws `StaleRevisionError` on a mismatch)
+  and then save `revision + 1` in the same transaction.
 - If conflicts become a real nuisance, consider per-section revisions or
   fractional `sortOrder` keys.

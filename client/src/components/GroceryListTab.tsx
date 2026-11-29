@@ -3,7 +3,7 @@ import { useState } from 'react'
 
 import { groupGroceries } from '../lib/groceries'
 import type { HouseholdData } from '../schemas/models'
-import { Modal } from './Modal'
+import { ConfirmDialog } from './ConfirmDialog'
 
 interface GroceryListTabProps {
   data: HouseholdData
@@ -89,29 +89,19 @@ export const GroceryListTab = ({
           </button>
         </div>
       )}
-      <Modal
+      <ConfirmDialog
         isOpen={isResetOpen}
         title="Start a new list?"
         description="This clears every selected item and checkmark for both of you. Your catalog and store order stay unchanged."
-        onClose={() => {
-          if (!isBusy) setIsResetOpen(false)
+        cancelLabel="Keep current list"
+        confirmLabel="Start new list"
+        isBusy={isBusy}
+        isConfirmDisabled={isResetDisabled}
+        onCancel={() => setIsResetOpen(false)}
+        onConfirm={async () => {
+          if (await onReset()) setIsResetOpen(false)
         }}
-      >
-        <div className="flex justify-end gap-2">
-          <button className="button-quiet" disabled={isBusy} onClick={() => setIsResetOpen(false)}>
-            Keep current list
-          </button>
-          <button
-            className="button-primary"
-            disabled={isBusy}
-            onClick={async () => {
-              if (await onReset()) setIsResetOpen(false)
-            }}
-          >
-            Start new list
-          </button>
-        </div>
-      </Modal>
+      />
     </section>
   )
 }
