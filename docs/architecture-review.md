@@ -374,13 +374,15 @@ for commit, push, PR, and deploy, per the project's boundaries.
    loosen the member-count check, classify Firebase errors by code, and add a
    hook test.
 4. **Offline:** add the service worker and manifest with an update prompt, clear
-   the cache on sign-out, and run the airplane-mode test on a phone.
+   the cache on sign-out, and run the airplane-mode test on a phone. _Done
+   (#13); deployed and phone-checked on 2026-11-29._
 5. **Docs:** split `plan.md` into product, architecture, ADRs, and handoff, and
    add the release checklist.
 6. **Structure:** add `useOperation`, a generic confirm dialog, and
    `StoreManager` decomposition, with one shared `sortSections`.
 7. **Hardening:** add a CSP in report-only mode, then enforce it; add lightweight
-   error capture.
+   error capture. _Done (#16); deployed on 2026-11-29 with the CSP in
+   report-only mode. Enforce it once the `errors` log stays clean._
 8. **As needed:** dependency majors, mouse-drag tweak, quantity UI, search,
    import tooling.
 

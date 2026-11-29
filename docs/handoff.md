@@ -20,30 +20,32 @@ Dated session history from before this split is in Git
 - Roadmap: `architecture-review.md` §4, one branch per step.
   - Done: 1 Hygiene (#5), 2 CI (#6), 3 Resilience (#12), 4 Offline (#13),
     5 Docs (#14), 6 Structure (#15), 7 Hardening (#16).
-  - Next: 8 As needed. Paused here on 2026-11-28.
-- Not yet deployed (each deploy needs approval): the Step 4 offline app shell
-  and update banner, and the Step 7 headers and error log. Step 7 changed
-  `firestore.rules`, so deploy the rules before Hosting:
+  - Next: 8 As needed.
+- Deployed on 2026-11-29: Firestore rules, then Hosting from `main`. Phones now
+  have the Step 4 offline app shell and update banner, and the Step 7 headers
+  and write-only `errors` log. The CSP is still report-only.
+- The release checklist passed on a phone after that deploy. Real-world use is
+  the next, broader test.
+- When `firestore.rules` changes, deploy the rules first:
   `firebase deploy --only firestore:rules`, then `npm run build` and
   `firebase deploy --only hosting`.
 
 ## Start next session with
 
-1. Decide whether to deploy `main` first (see Status), so phones get Steps 4
-   and 7 and the CSP trial starts collecting reports.
+1. Check `households/home/errors` in the Firebase console for CSP violations
+   and other errors from real-world use. If it stays clean until about
+   2026-12-06, enforce the CSP by renaming the header in `firebase.json`.
 2. On `main`, pull, then create a branch per Step 8 item and plan each one when
    you start it. Suggested order: Dependabot majors #8–#11, one PR at a time;
    then an immediate mouse drag on desktop instead of the 300 ms hold; then
    quantity UI, search, and seed import tooling as wanted.
-3. After the next deploy, run the release checklist below on a phone. Deploy
-   the rules too (`errors` is new), then check `households/home/errors` in the
-   Firebase console for CSP violations. When it stays clean for a week or so,
-   enforce the CSP by renaming the header in `firebase.json`.
+3. Note any problems found in everyday use as open items.
 
 ## Release checklist
 
 Run after each production deploy, on a phone (iPhone 13 mini is the smallest
-target). Note anything that fails as an open item.
+target). Note anything that fails as an open item. Last run: 2026-11-29, all
+passed.
 
 - [ ] **Airplane mode:** load the app from the home screen, enable airplane mode,
       force-quit it, then reopen. It opens. Check items off, reconnect, and
@@ -70,8 +72,7 @@ target). Note anything that fails as an open item.
 
 ## Open items
 
-- Phone checks from the 2026-11-24 to 2026-11-27 changes haven't been
-  individually confirmed. Use the release checklist above.
+- The CSP is report-only until the `errors` log stays clean (see above).
 - 15 moderate dev-only `npm audit` advisories (inside `firebase-tools` and
   `firebase-admin`) are accepted until upstream fixes them; production
   dependencies report 0.
