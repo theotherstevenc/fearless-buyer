@@ -114,6 +114,16 @@ GitHub Actions runs `npm run validate` on every pull request and on pushes to `m
 
 The service worker (offline app shell and update banner, via `vite-plugin-pwa`) exists only in production builds, not in `npm run dev`. To try it locally, run `npm run build` and then `npm run preview -w client`.
 
+## How data flows
+
+1. You sign in with Firebase Authentication. The security rules allow access only if your account is one of the household's two members.
+2. `useHousehold` opens live listeners on the household's sections, catalog, and active list. Every document is checked against a Zod schema before the screens see it.
+3. Choosing, checking, or removing an item writes one entry of the list document. Firestore shows the change at once, saves it offline if needed, and syncs it in the background.
+4. Store changes and **New list** run as transactions that need a connection. They check a shared revision so two people can't silently overwrite each other's layout edits.
+5. The other member's listeners receive the change, and their screen updates without a refresh.
+
+More detail is in [`docs/architecture.md`](docs/architecture.md), and the reasoning is in [`docs/decisions/`](docs/decisions/).
+
 ## Project layout
 
 ```text
@@ -125,7 +135,10 @@ client/                  React app (npm workspace)
   src/schemas/           Zod schemas for Firestore data
   src/services/          Firestore writes: plain list updates, transactions for catalog changes
 data/catalogSeed.json    A versioned starter catalog (imported only with setup:production --seed)
-docs/plan.md             Design decisions and implementation history
+docs/product.md          What the app does (v1 behavior)
+docs/architecture.md     How it's built: data model, writes, sync, and offline
+docs/decisions/          Short architecture decision records (ADRs)
+docs/handoff.md          Current status, next steps, and the release checklist
 scripts/setupLocal.ts    Creates the local accounts and household
 scripts/setupProduction.ts  Creates the production household and member accounts
 tests/                   Firestore security rules tests
@@ -151,7 +164,7 @@ Client settings are read from `client/.env.local`. Use `client/.env.example` as 
 
 ## Deploying
 
-Fearless Buyer hasn't been deployed yet, and there is no production Firebase project. When it's time, the outline below is a starting point. Each step changes real infrastructure, so it's worth going through deliberately.
+Fearless Buyer runs at https://fearless-buyer.web.app (Firebase project `fearless-buyer`, set in `.firebaserc`). The steps below are how that project was set up. Follow them for a new project. For routine releases, only step 8 is needed, followed by the release checklist in [`docs/handoff.md`](docs/handoff.md). Each step changes real infrastructure, so it's worth going through deliberately.
 
 1. In the [Firebase console](https://console.firebase.google.com/), create a Firebase project and enable **Email/Password** sign-in.
 2. Create a **Firestore database** in production mode, which denies all access until the rules are deployed. Its location can't be changed later, so pick one near you.
@@ -176,7 +189,7 @@ The real household starts with an empty catalog unless you pass `--seed` to the 
 
 ### Production setup
 
-`scripts/setupProduction.ts` creates the household for a real Firebase project. It uses the Firebase Admin SDK with [Application Default Credentials](https://cloud.google.com/docs/authentication/provide-credentials-adc): run `gcloud auth application-default login` and `gcloud auth application-default set-quota-project <project-id>` first. A service account key in `GOOGLE_APPLICATION_CREDENTIALS` also works. Keep it outside the repository, and delete both the file and the key (Google Cloud console → IAM & Admin → Service accounts → Keys) after setup.
+`scripts/setupProduction.ts` creates the household for a real Firebase project. It uses the Firebase Admin SDK with [Application Default Credentials](https://cloud.google.com/docs/authentication/provide-credentials-adc): run `gcloud auth application-default login` and `gcloud auth application-default set-quota-project <project-id>` first. A service account key in `GOOGLE_APPLICATION_CREDENTIALS` also works. Keep it outside the repository, and delete both the file and the key (Google Cloud console → IAM & Admin → Service accounts → Keys) after setup. In a new project, the Admin SDK service account (`firebase-adminsdk-…`) may also need the **Cloud Datastore User** IAM role before it can write to Firestore.
 
 ```bash
 npm run setup:production -- --project <project-id> --member <email> --member <email> [--seed] [--household home]
