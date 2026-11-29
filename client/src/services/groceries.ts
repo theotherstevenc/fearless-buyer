@@ -7,8 +7,9 @@ import {
   serverTimestamp,
   updateDoc,
 } from 'firebase/firestore'
+import type { Transaction } from 'firebase/firestore'
 
-import { changeSelection, EMPTY_LIST } from '../lib/groceries'
+import { changeSelection, EMPTY_LIST, StaleRevisionError } from '../lib/groceries'
 import { db, householdId } from '../lib/firebase'
 import {
   activeListSchema,
@@ -54,7 +55,15 @@ export const resetList = async (): Promise<void> => {
   })
 }
 
-const readRevision = (data: unknown): number => orderingSchema.parse(data).revision
+// Every store-layout write must go through this check and then save `revision + 1` in the same
+// transaction. The security rules only require the revision to rise by one; they don't require
+// layout writes to bump it, so this convention is what stops silent overwrites (see ADR 003).
+const checkRevision = async (transaction: Transaction, expectedRevision: number): Promise<number> => {
+  const order = await transaction.get(orderRef)
+  const revision = order.exists() ? orderingSchema.parse(order.data()).revision : 0
+  if (revision !== expectedRevision) throw new StaleRevisionError()
+  return revision
+}
 
 export const saveSection = async (
   name: string,
@@ -65,10 +74,7 @@ export const saveSection = async (
   const cleanName = nameSchema.parse(name)
   const ref = existing ? doc(sectionsRef, existing.id) : doc(sectionsRef)
   await runTransaction(db, async (transaction) => {
-    const order = await transaction.get(orderRef)
-    const revision = order.exists() ? readRevision(order.data()) : 0
-    if (revision !== expectedRevision)
-      throw new Error('Store layout changed. Please try again with the latest order.')
+    const revision = await checkRevision(transaction, expectedRevision)
     const current = existing ? await transaction.get(ref) : null
     if (existing && !current?.exists()) throw new Error('This section no longer exists.')
     const stored = current?.exists() ? sectionSchema.parse(current.data()) : null
@@ -91,10 +97,7 @@ export const saveCatalogItem = async (
 ): Promise<string> => {
   const ref = existing ? doc(catalogRef, existing.id) : doc(catalogRef)
   await runTransaction(db, async (transaction) => {
-    const order = await transaction.get(orderRef)
-    const revision = order.exists() ? readRevision(order.data()) : 0
-    if (revision !== expectedRevision)
-      throw new Error('Catalog changed. Please try again with the latest order.')
+    const revision = await checkRevision(transaction, expectedRevision)
     const current = existing ? await transaction.get(ref) : null
     if (existing && !current?.exists()) throw new Error('This item no longer exists.')
     const stored = current?.exists() ? catalogItemSchema.parse(current.data()) : null
@@ -134,10 +137,7 @@ export const reorder = async (
   expectedRevision: number,
 ): Promise<void> => {
   await runTransaction(db, async (transaction) => {
-    const snapshot = await transaction.get(orderRef)
-    const revision = snapshot.exists() ? readRevision(snapshot.data()) : 0
-    if (revision !== expectedRevision)
-      throw new Error('Store layout changed. Please try again with the latest order.')
+    const revision = await checkRevision(transaction, expectedRevision)
     const refs = orderedIds.map((id) => doc(kind === 'sections' ? sectionsRef : catalogRef, id))
     const rows = await Promise.all(refs.map((ref) => transaction.get(ref)))
     if (rows.some((row) => !row.exists()))
@@ -149,11 +149,8 @@ export const reorder = async (
 
 export const removeEmptySection = async (section: Section, expectedRevision: number): Promise<void> => {
   await runTransaction(db, async (transaction) => {
-    const order = await transaction.get(orderRef)
+    const revision = await checkRevision(transaction, expectedRevision)
     const current = await transaction.get(doc(sectionsRef, section.id))
-    const revision = order.exists() ? readRevision(order.data()) : 0
-    if (revision !== expectedRevision)
-      throw new Error('Store layout changed. Try again with the latest order.')
     if (!current.exists()) throw new Error('This section was already removed.')
     if (sectionSchema.parse(current.data()).itemCount !== 0) {
       throw new Error('Move the items in this section to another section before removing it.')
@@ -165,12 +162,9 @@ export const removeEmptySection = async (section: Section, expectedRevision: num
 
 export const deleteCatalogItem = async (itemId: string, expectedRevision: number): Promise<void> => {
   await runTransaction(db, async (transaction) => {
-    const order = await transaction.get(orderRef)
+    const revision = await checkRevision(transaction, expectedRevision)
     const current = await transaction.get(doc(catalogRef, itemId))
     const list = await transaction.get(listRef)
-    const revision = order.exists() ? readRevision(order.data()) : 0
-    if (revision !== expectedRevision)
-      throw new Error('Catalog changed. Please try again with the latest items.')
     if (!current.exists()) throw new Error('This item was already deleted.')
     if (!list.exists()) throw new Error('Household setup is incomplete. Create the active list first.')
     const item = catalogItemSchema.parse(current.data())

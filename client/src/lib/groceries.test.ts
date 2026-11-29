@@ -3,7 +3,20 @@ import { describe, expect, it } from 'vitest'
 
 import { activeListSchema } from '../schemas/models'
 import { fixtureData } from '../test/fixtures'
-import { changeSelection, getErrorMessage, groupGroceries } from './groceries'
+import { changeSelection, getErrorMessage, groupGroceries, sortSections } from './groceries'
+
+describe('sortSections', () => {
+  it('orders by route position, breaking ties by ID, without changing the input', () => {
+    const sections = [
+      { id: 'b', name: 'Bakery', sortOrder: 1, itemCount: 0 },
+      { id: 'z', name: 'Frozen', sortOrder: 0, itemCount: 0 },
+      { id: 'a', name: 'Produce', sortOrder: 1, itemCount: 0 },
+    ]
+
+    expect(sortSections(sections).map((section) => section.id)).toEqual(['z', 'a', 'b'])
+    expect(sections.map((section) => section.id)).toEqual(['b', 'z', 'a'])
+  })
+})
 
 describe('groupGroceries', () => {
   it('uses store route and custom item order rather than alphabetical order', () => {

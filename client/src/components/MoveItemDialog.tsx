@@ -1,7 +1,8 @@
 import { useState } from 'react'
 
 import { useConfirmThenClose } from '../hooks/useConfirmThenClose'
-import { getErrorMessage } from '../lib/groceries'
+import { useOperation } from '../hooks/useOperation'
+import { sortSections } from '../lib/groceries'
 import type { CatalogItem, HouseholdData, Section } from '../schemas/models'
 import { saveCatalogItem } from '../services/groceries'
 import { Modal } from './Modal'
@@ -15,23 +16,22 @@ interface MoveItemDialogProps {
 }
 
 export const MoveItemDialog = ({ data, item, onMoved, onClose }: MoveItemDialogProps) => {
-  const sections = [...data.sections].sort((a, b) => a.sortOrder - b.sortOrder)
+  const sections = sortSections(data.sections)
   const [pendingSectionId, setPendingSectionId] = useState<string | undefined>()
-  const [error, setError] = useState('')
+  const { run, error } = useOperation()
   const isBusy = !!pendingSectionId
   const { isOpen, confirmedId, confirmThenClose } = useConfirmThenClose(onClose)
   const handlePick = async (section: Section) => {
     setPendingSectionId(section.id)
-    setError('')
-    try {
+    const isMoved = await run(async () => {
       await saveCatalogItem(item.name, section.id, data.catalog, data.revision, item)
-      onMoved(section)
-      confirmThenClose(section.id)
-    } catch (error) {
-      console.error('Moving item failed', error)
-      setError(getErrorMessage(error))
+    }, 'Moving item failed')
+    if (!isMoved) {
       setPendingSectionId(undefined)
+      return
     }
+    onMoved(section)
+    confirmThenClose(section.id)
   }
   return (
     <Modal

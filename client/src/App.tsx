@@ -1,18 +1,20 @@
 import * as Tabs from '@radix-ui/react-tabs'
 import { FirebaseError } from 'firebase/app'
-import { LogOut, Plus, Settings2 } from 'lucide-react'
+import { LogOut } from 'lucide-react'
 import { useState } from 'react'
 
+import { AppHeader } from './components/AppHeader'
 import { CatalogTab } from './components/CatalogTab'
+import { ConfirmDialog } from './components/ConfirmDialog'
 import { GroceryListTab } from './components/GroceryListTab'
 import { ItemEditor } from './components/ItemEditor'
 import { LoginPage } from './components/LoginPage'
-import { Modal } from './components/Modal'
 import { StoreManager } from './components/StoreManager'
 import { useAuth } from './context/useAuth'
 import { useConnectivity } from './hooks/useConnectivity'
 import { useHousehold } from './hooks/useHousehold'
 import { useIsScrolledDown } from './hooks/useIsScrolledDown'
+import { useOperation } from './hooks/useOperation'
 import { getErrorMessage } from './lib/groceries'
 import type { CatalogItem } from './schemas/models'
 import { resetList, updateSelection } from './services/groceries'
@@ -26,6 +28,10 @@ const CATALOG_EXIT_DURATION_MS = 450
 const getExitDurationMs = (): number =>
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : CATALOG_EXIT_DURATION_MS
 
+// Sign-out failures come from Firebase internals, so a plain retry message is clearer than the code.
+const getSignOutMessage = (error: unknown): string =>
+  error instanceof FirebaseError ? 'Could not sign out. Please try again.' : getErrorMessage(error)
+
 interface HouseholdAppProps {
   userId: string
 }
@@ -35,63 +41,36 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
   const isOnline = useConnectivity()
   const isScrolledDown = useIsScrolledDown()
   const [tab, setTab] = useState('list')
-  const [isBusy, setIsBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { run, isBusy, error, fail, clearError } = useOperation()
   const [notice, setNotice] = useState('')
   const [exitingItems, setExitingItems] = useState<CatalogItem[]>([])
   const [isAddingItem, setIsAddingItem] = useState(false)
   const [isManaging, setIsManaging] = useState(false)
   const [isLogoutOpen, setIsLogoutOpen] = useState(false)
 
-  const operate = async (operation: () => Promise<void>, message = ''): Promise<boolean> => {
-    if (isBusy) return false
-    if (!isOnline) {
-      setError('You are offline. Reconnect before changing your list.')
-      return false
-    }
-    setIsBusy(true)
-    setError('')
-    setNotice('')
-    try {
-      await operation()
-      setNotice(message)
-      return true
-    } catch (error) {
-      console.error('Grocery operation failed', error)
-      setError(getErrorMessage(error))
-      return false
-    } finally {
-      setIsBusy(false)
-    }
-  }
   const data = household.data
-  // Signing out is local to this device, so unlike `operate` it is allowed while offline.
-  // Online, it first waits briefly for this device's changes to sync, then clears the cache.
-  const handleSignOut = async (): Promise<void> => {
-    if (isBusy) return
-    setIsBusy(true)
-    setError('')
-    try {
-      await signOutOfDevice(isOnline)
-    } catch (error) {
-      console.error('Sign-out failed', error)
-      setError(
-        error instanceof FirebaseError ? 'Could not sign out. Please try again.' : getErrorMessage(error),
-      )
-      setIsBusy(false)
-    }
+  // New list is a server transaction; the confirm button is disabled while offline or connecting.
+  const handleReset = (): Promise<boolean> => {
+    setNotice('')
+    return run(async () => {
+      await resetList()
+      setNotice('New list ready. Choose your items.')
+    }, 'Grocery operation failed')
   }
+  // Signing out is local to this device, so it is allowed while offline. Online, it first waits
+  // briefly for this device's changes to sync, then clears the cache.
+  const handleSignOut = (): Promise<boolean> =>
+    run(() => signOutOfDevice(isOnline), 'Sign-out failed', getSignOutMessage)
   // List changes apply on this device immediately and sync in the background, so they never
   // wait on the network or lock the screen. A rejected write is rolled back by Firestore.
   const changeList = (itemId: string, action: ListAction): Promise<boolean> => {
     if (!data) return Promise.resolve(false)
-    setError('')
+    clearError()
     setNotice('')
     return updateSelection(data.list, itemId, action).then(
       () => true,
-      (error: unknown) => {
-        console.error('Grocery list change failed', error)
-        setError(getErrorMessage(error))
+      (failure: unknown) => {
+        fail(failure, 'Grocery list change failed')
         return false
       },
     )
@@ -124,32 +103,14 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
     <Tabs.Root asChild value={tab} onValueChange={setTab}>
       <main className={`app-shell ${isBusy ? 'is-saving' : ''}`}>
         <div className={`app-bar ${isScrolledDown ? 'is-condensed' : ''}`}>
-          <header className="app-header">
-            <div className="brand-copy min-w-0">
-              <h1 className="app-title">{isOnline ? 'Fearless Buyer' : 'Offline Buyer'}</h1>
-              <p className="app-subtitle">{connectionMessage || 'Your weekly haul, in order.'}</p>
-            </div>
-            <div className="flex shrink-0 gap-1">
-              <button
-                className="header-button"
-                disabled={isStoreDisabled || !data || data.sections.length === 0}
-                onClick={() => setIsAddingItem(true)}
-                aria-label="Add item"
-                title="Add item"
-              >
-                <Plus size={22} />
-              </button>
-              <button
-                className="header-button"
-                disabled={isStoreDisabled || !data}
-                onClick={() => setIsManaging(true)}
-                aria-label="Manage store and catalog"
-                title="Manage store and catalog"
-              >
-                <Settings2 size={21} />
-              </button>
-            </div>
-          </header>
+          <AppHeader
+            isOnline={isOnline}
+            connectionMessage={connectionMessage}
+            isAddDisabled={isStoreDisabled || !data || data.sections.length === 0}
+            isManageDisabled={isStoreDisabled || !data}
+            onAdd={() => setIsAddingItem(true)}
+            onManage={() => setIsManaging(true)}
+          />
           {data && (
             <Tabs.List className="tabs" aria-label="Shopping views">
               <Tabs.Trigger className="tab-button" value="list">
@@ -199,7 +160,7 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
                 onChoose={() => setTab('catalog')}
                 onComplete={(id, completed) => changeList(id, { type: 'complete', completed })}
                 onRemove={(id) => changeList(id, { type: 'remove' })}
-                onReset={() => operate(resetList, 'New list ready. Choose your items.')}
+                onReset={handleReset}
               />
             </Tabs.Content>
             <Tabs.Content value="catalog" className="tab-content">
@@ -223,7 +184,7 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
             className="button-quiet mt-2"
             disabled={isBusy}
             onClick={() => {
-              setError('')
+              clearError()
               setIsLogoutOpen(true)
             }}
           >
@@ -231,34 +192,18 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
             Sign out
           </button>
         </footer>
-        <Modal
+        <ConfirmDialog
           isOpen={isLogoutOpen}
           title="Sign out?"
           description="Your list will be here when you sign back in."
-          onClose={() => {
-            if (!isBusy) setIsLogoutOpen(false)
-          }}
-        >
-          {error && (
-            <p className="error mb-3" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            <button className="button-quiet" disabled={isBusy} onClick={() => setIsLogoutOpen(false)}>
-              Stay signed in
-            </button>
-            <button
-              className="button-primary"
-              disabled={isBusy}
-              onClick={() => {
-                void handleSignOut()
-              }}
-            >
-              {isBusy ? 'Signing out…' : 'Sign out'}
-            </button>
-          </div>
-        </Modal>
+          cancelLabel="Stay signed in"
+          confirmLabel="Sign out"
+          busyConfirmLabel="Signing out…"
+          error={error}
+          isBusy={isBusy}
+          onCancel={() => setIsLogoutOpen(false)}
+          onConfirm={() => void handleSignOut()}
+        />
       </main>
     </Tabs.Root>
   )

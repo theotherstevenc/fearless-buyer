@@ -19,7 +19,7 @@ import {
 import type { Firestore } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { changeSelection, EMPTY_LIST } from '../client/src/lib/groceries'
+import { changeSelection, EMPTY_LIST, StaleRevisionError } from '../client/src/lib/groceries'
 import { activeListSchema } from '../client/src/schemas/models'
 
 let env: RulesTestEnvironment
@@ -180,10 +180,19 @@ describe('catalog and section integrity', () => {
   })
   it('rejects a stale deletion without altering the catalog or section count', async () => {
     await updateDoc(doc(two, `${path}/metadata/ordering`), { revision: 1 })
-    await expect(services.deleteCatalogItem('lemons', 0)).rejects.toThrow('Catalog changed')
+    await expect(services.deleteCatalogItem('lemons', 0)).rejects.toBeInstanceOf(StaleRevisionError)
 
     expect((await getDoc(doc(one, `${path}/catalog/lemons`))).exists()).toBe(true)
     expect((await getDoc(doc(one, `${path}/sections/produce`))).data()?.itemCount).toBe(2)
+  })
+  it('rejects a stale reorder without changing the saved order', async () => {
+    await updateDoc(doc(two, `${path}/metadata/ordering`), { revision: 1 })
+    await expect(services.reorder('catalog', ['apples', 'lemons'], 0)).rejects.toBeInstanceOf(
+      StaleRevisionError,
+    )
+
+    expect((await getDoc(doc(one, `${path}/catalog/lemons`))).data()?.sortOrder).toBe(0)
+    expect((await getDoc(doc(one, `${path}/metadata/ordering`))).data()?.revision).toBe(1)
   })
   it('denies deletion that leaves a selected item orphaned', async () => {
     await services.updateSelection(EMPTY_LIST, 'lemons', { type: 'select' })
