@@ -10,6 +10,8 @@ Changes sync in real time, so you can both add to the list from home and check t
 - **Grocery List:** what you've picked for this trip, in the same order. Check items off as they go in the cart, or remove anything you no longer need. When you're done, **New list** clears the trip and leaves your catalog as it was.
 - **Store management:** create sections that match your store's layout, then drag items and sections into place. Arrow buttons offer a keyboard-friendly alternative to dragging.
 - **Two members, one household:** both accounts can shop and edit. Firestore security rules keep everyone else out.
+- **Works with no signal:** add it to your home screen and it opens even in a dead zone. Changes sync when you reconnect. When a new version is ready, a banner offers to reload; the app never reloads on its own mid-trip.
+- **Signing out:** when every change has synced, signing out also clears the household data from the device. Offline, the data stays so nothing is lost.
 
 ## Built with
 
@@ -109,6 +111,8 @@ GitHub Actions runs `npm run validate` on every pull request and on pushes to `m
 ### A note on production builds
 
 `client/src/lib/firebase.ts` deliberately refuses to start a production build that still points at a `demo-` project or has no Firebase API key. If you build without real `VITE_FIREBASE_*` values, the app code is dropped from the output. The build looks smaller than it really is, and the resulting app can't be deployed. For a representative build, set real values in `client/.env.local` (see below).
+
+The service worker (offline app shell and update banner, via `vite-plugin-pwa`) exists only in production builds, not in `npm run dev`. To try it locally, run `npm run build` and then `npm run preview -w client`.
 
 ## Project layout
 
