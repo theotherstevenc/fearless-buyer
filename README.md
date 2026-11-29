@@ -92,6 +92,7 @@ The emulators have no access control, so anyone on the network could read or era
 | ---------------------- | ---------------------------------------------------------- |
 | `npm run lint`         | ESLint                                                     |
 | `npm run format:check` | Prettier check (`npm run format` fixes formatting)         |
+| `npm run typecheck`    | Type-check `scripts/` and `tests/`                         |
 | `npm run build`        | Type-check and production build                            |
 | `npm test`             | Client unit and component tests (Vitest)                   |
 | `npm run test:rules`   | Firestore security rules tests against temporary emulators |

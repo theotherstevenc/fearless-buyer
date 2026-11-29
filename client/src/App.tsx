@@ -65,6 +65,19 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
     }
   }
   const data = household.data
+  // Signing out is local to this device, so unlike `operate` it is allowed while offline.
+  const handleSignOut = async (): Promise<void> => {
+    if (isBusy) return
+    setIsBusy(true)
+    setError('')
+    try {
+      await signOut(auth)
+    } catch (error) {
+      console.error('Sign-out failed', error)
+      setError(getErrorMessage(error))
+      setIsBusy(false)
+    }
+  }
   // List changes apply on this device immediately and sync in the background, so they never
   // wait on the network or lock the screen. A rejected write is rolled back by Firestore.
   const changeList = (itemId: string, action: ListAction): Promise<boolean> => {
@@ -227,7 +240,7 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
               className="button-primary"
               disabled={isBusy}
               onClick={() => {
-                void operate(() => signOut(auth))
+                void handleSignOut()
               }}
             >
               Sign out

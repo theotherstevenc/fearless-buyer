@@ -50,30 +50,36 @@ production Firebase resources or deployments have been created.
 
 ### Jump in next time (updated 2026-11-27)
 
-**Latest (2026-11-27):** `feat-instant-list-updates` was merged into `main` via
-pull request #3, and production Hosting matches `main`. It included the
-follow-up polish and Hosting cache headers. See item 8 under Next priorities.
+**Latest (2026-11-27, evening):** UI polish (item 9 under Next priorities) was
+merged into `main` via pull request #4 (merge commit `fa181fb`), and production
+Hosting matches `main`. Local `main` is checked out and up to date. These plan
+edits are intentionally uncommitted; commit them with approval. Earlier,
+`feat-instant-list-updates` was merged via pull request #3 (item 8).
 
-**Newer (2026-11-27):** UI polish is on the local branch
-`feat-sticky-section-headings` (signed commits ahead of `main`; not
-pushed, not deployed). See item 9 under Next priorities. Continue on that
-branch, or push and open a pull request once approved.
+**Roadmap (2026-11-28):** `docs/architecture-review.md` §4 "Suggested
+sequencing" is now the working roadmap. Work through its steps in order, one
+branch per step, and plan each step in detail only when starting it. The items
+below are folded into that sequence (phone check → release checklist in step 5;
+service worker and cache clearing → step 4; `hasPendingWrites` → step 3; mouse
+drag → step 8). Step 1 (Hygiene) is in progress on `chore-repo-hygiene`.
 
 **Start next session with:**
 
-1. Phone check of the deployed build: iOS input zoom, fixed dialog headers,
-   rapid catalog selection, offline check-off then sync, the "Offline Buyer"
-   header, display-font dialog titles on the iPhone 13 mini, and header-to-tab
-   spacing. After item 9 deploys, also check the condensing app bar, sticky
-   store-manager headings and fades, section pickers, and the home-screen icon.
-2. Add a service worker (`vite-plugin-pwa`, dev dependency) so the app shell
+1. On `main`, pull, then create a new branch for new work.
+2. Phone check of the deployed build: the condensing app bar and tabs, sticky
+   store-manager headings and their fade, card corners while scrolling, the
+   tap-to-choose section pickers with their "✓ Moved"/"✓ Added" close, the
+   favicon and home-screen icon, plus the earlier items (iOS input zoom, fixed
+   dialog headers, rapid catalog selection, offline check-off then sync, the
+   "Offline Buyer" header, and display-font titles on the iPhone 13 mini).
+3. Add a service worker (`vite-plugin-pwa`, dev dependency) so the app shell
    opens with no signal. Today offline editing only works if the page is
    already loaded; an iOS tab reload in the store fails. Needs an update
    prompt or auto-update strategy and must keep `index.html` fresh.
-3. Tidy-ups: remove the unused `hasPendingWrites` from `useHousehold`; consider
+4. Tidy-ups: remove the unused `hasPendingWrites` from `useHousehold`; consider
    an immediate mouse drag (distance constraint) on desktop instead of the
    300 ms hold; optionally clear the Firestore cache on sign-out.
-4. Each commit, push, pull request, merge, and deploy needs separate approval.
+5. Each commit, push, pull request, merge, and deploy needs separate approval.
 
 **Starting state:** the user considers the app v1-ready. Local app/emulators are
 stopped and data was exported cleanly. On 2026-11-25 the branch
@@ -245,8 +251,10 @@ build` reads, so `npm run dev` stays on the emulators. Every future deploy
      SPA routes) with `no-cache`, so new deploys are picked up immediately. The
      later, more specific header rule wins; verified on the Hosting emulator.
    - Next session: see "Start next session with" above.
-9. 2026-11-27 (branch `feat-sticky-section-headings`, not pushed): store
-   manager and app shell polish.
+9. 2026-11-27 (branch `feat-sticky-section-headings`, merged via #4):
+   store manager and app shell polish. Deployed to production (Hosting only)
+   from the branch on 2026-11-27; its code is identical to `main` at `fa181fb`.
+   The live site serves the new build and icons.
    - Store manager: sections are cards whose Kalam headings stick while their
      rows are in view. Each heading holds inline rename (pencil/check) and
      "Add item"; a "Sections" heading holds "Add section". The scroll area

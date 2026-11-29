@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing'
-import type { RulesTestEnvironment } from '@firebase/rules-unit-testing'
+import type { RulesTestContext, RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import {
   collection,
   doc,
@@ -28,6 +28,10 @@ let two: Firestore
 let services: typeof import('../client/src/services/groceries')
 const path = 'households/home'
 
+// rules-unit-testing returns the compat Firestore type. Modular SDK functions
+// unwrap compat instances at runtime, so only the static type needs adapting.
+const asModular = (db: ReturnType<RulesTestContext['firestore']>): Firestore => db as unknown as Firestore
+
 vi.mock('../client/src/lib/firebase', () => ({ db: one, householdId: 'home' }))
 
 beforeAll(async () => {
@@ -35,8 +39,8 @@ beforeAll(async () => {
     projectId: 'demo-fearless-buyer-tests',
     firestore: { rules: await readFile('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 },
   })
-  one = env.authenticatedContext('buyer-one').firestore()
-  two = env.authenticatedContext('buyer-two').firestore()
+  one = asModular(env.authenticatedContext('buyer-one').firestore())
+  two = asModular(env.authenticatedContext('buyer-two').firestore())
   services = await import('../client/src/services/groceries')
 })
 
