@@ -1,14 +1,13 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { signOut } from 'firebase/auth'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from './App'
 import { saveCatalogItem, updateSelection } from './services/groceries'
+import { signOutOfDevice } from './services/session'
 import { fixtureData } from './test/fixtures'
 
-vi.mock('firebase/auth', () => ({ signOut: vi.fn() }))
-vi.mock('./lib/firebase', () => ({ auth: {} }))
+vi.mock('./services/session', () => ({ signOutOfDevice: vi.fn() }))
 vi.mock('./context/useAuth', () => ({
   useAuth: () => ({ user: { uid: 'buyer-one' }, isLoading: false, error: null }),
 }))
@@ -38,7 +37,7 @@ vi.mock('./services/groceries', () => ({
 beforeEach(() => {
   connectivity.isOnline = true
   householdState.invalidCount = 0
-  vi.mocked(signOut).mockReset().mockResolvedValue(undefined)
+  vi.mocked(signOutOfDevice).mockReset().mockResolvedValue(undefined)
 })
 
 describe('App', () => {
@@ -110,15 +109,15 @@ describe('App', () => {
     render(<App />)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Sign out' }))
-    expect(signOut).not.toHaveBeenCalled()
+    expect(signOutOfDevice).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Stay signed in' }))
-    expect(signOut).not.toHaveBeenCalled()
+    expect(signOutOfDevice).not.toHaveBeenCalled()
 
     await user.click(screen.getByRole('button', { name: 'Sign out' }))
     const dialog = screen.getByRole('dialog', { name: 'Sign out?' })
     await user.click(within(dialog).getByRole('button', { name: 'Sign out' }))
 
-    expect(signOut).toHaveBeenCalledOnce()
+    expect(signOutOfDevice).toHaveBeenCalledExactlyOnceWith(true)
   })
 
   it('signs out while offline', async () => {
@@ -129,13 +128,13 @@ describe('App', () => {
     const dialog = screen.getByRole('dialog', { name: 'Sign out?' })
     await user.click(within(dialog).getByRole('button', { name: 'Sign out' }))
 
-    expect(signOut).toHaveBeenCalledOnce()
+    expect(signOutOfDevice).toHaveBeenCalledExactlyOnceWith(false)
     expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('shows a retryable sign-out error inside the confirmation', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    vi.mocked(signOut).mockRejectedValueOnce(new Error('Could not sign out. Please try again.'))
+    vi.mocked(signOutOfDevice).mockRejectedValueOnce(new Error('Could not sign out. Please try again.'))
     render(<App />)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Sign out' }))
@@ -144,7 +143,7 @@ describe('App', () => {
 
     expect(within(dialog).getByRole('alert')).toHaveTextContent('Could not sign out. Please try again.')
     await user.click(within(dialog).getByRole('button', { name: 'Sign out' }))
-    expect(signOut).toHaveBeenCalledTimes(2)
+    expect(signOutOfDevice).toHaveBeenCalledTimes(2)
     log.mockRestore()
   })
 })

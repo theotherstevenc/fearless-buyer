@@ -1,6 +1,5 @@
 import * as Tabs from '@radix-ui/react-tabs'
 import { FirebaseError } from 'firebase/app'
-import { signOut } from 'firebase/auth'
 import { LogOut, Plus, Settings2 } from 'lucide-react'
 import { useState } from 'react'
 
@@ -14,10 +13,10 @@ import { useAuth } from './context/useAuth'
 import { useConnectivity } from './hooks/useConnectivity'
 import { useHousehold } from './hooks/useHousehold'
 import { useIsScrolledDown } from './hooks/useIsScrolledDown'
-import { auth } from './lib/firebase'
 import { getErrorMessage } from './lib/groceries'
 import type { CatalogItem } from './schemas/models'
 import { resetList, updateSelection } from './services/groceries'
+import { signOutOfDevice } from './services/session'
 
 type ListAction = Parameters<typeof updateSelection>[2]
 
@@ -67,12 +66,13 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
   }
   const data = household.data
   // Signing out is local to this device, so unlike `operate` it is allowed while offline.
+  // Online, it first waits briefly for this device's changes to sync, then clears the cache.
   const handleSignOut = async (): Promise<void> => {
     if (isBusy) return
     setIsBusy(true)
     setError('')
     try {
-      await signOut(auth)
+      await signOutOfDevice(isOnline)
     } catch (error) {
       console.error('Sign-out failed', error)
       setError(
@@ -255,7 +255,7 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
                 void handleSignOut()
               }}
             >
-              Sign out
+              {isBusy ? 'Signing out…' : 'Sign out'}
             </button>
           </div>
         </Modal>

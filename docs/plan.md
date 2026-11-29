@@ -61,8 +61,10 @@ sequencing" is now the working roadmap. Work through its steps in order, one
 branch per step, and plan each step in detail only when starting it. The items
 below are folded into that sequence (phone check → release checklist in step 5;
 service worker and cache clearing → step 4; `hasPendingWrites` → step 3; mouse
-drag → step 8). Steps 1 (Hygiene) and 2 (CI) were merged via pull requests #5
-and #6. Step 3 (Resilience) is in progress on `fix-household-resilience`.
+drag → step 8). Steps 1 (Hygiene), 2 (CI), and 3 (Resilience) were merged via
+pull requests #5, #6, and #12. Step 4 (Offline) is in progress on
+`feat-offline-app-shell`; it still needs the airplane-mode test on a phone after
+deploy.
 
 **Start next session with:**
 
@@ -73,13 +75,12 @@ and #6. Step 3 (Resilience) is in progress on `fix-household-resilience`.
    favicon and home-screen icon, plus the earlier items (iOS input zoom, fixed
    dialog headers, rapid catalog selection, offline check-off then sync, the
    "Offline Buyer" header, and display-font titles on the iPhone 13 mini).
-3. Add a service worker (`vite-plugin-pwa`, dev dependency) so the app shell
-   opens with no signal. Today offline editing only works if the page is
-   already loaded; an iOS tab reload in the store fails. Needs an update
-   prompt or auto-update strategy and must keep `index.html` fresh.
-4. Tidy-ups: remove the unused `hasPendingWrites` from `useHousehold`; consider
-   an immediate mouse drag (distance constraint) on desktop instead of the
-   300 ms hold; optionally clear the Firestore cache on sign-out.
+3. After the step 4 deploy, run the airplane-mode test on a phone: load the
+   app, enable airplane mode, force-quit Safari (or the home-screen app),
+   reopen, check items off, then reconnect and confirm they sync. Also confirm
+   the "new version" banner appears after a later deploy.
+4. Tidy-up still open: consider an immediate mouse drag (distance constraint)
+   on desktop instead of the 300 ms hold (roadmap step 8).
 5. Each commit, push, pull request, merge, and deploy needs separate approval.
 
 **Starting state:** the user considers the app v1-ready. Local app/emulators are
