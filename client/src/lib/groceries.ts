@@ -1,3 +1,6 @@
+import { FirebaseError } from 'firebase/app'
+import { ZodError } from 'zod'
+
 import type { ActiveList, CatalogItem, GroceryGroup, Section, Selection } from '../schemas/models'
 
 export const EMPTY_LIST: ActiveList = { items: {} }
@@ -57,13 +60,23 @@ export const changeSelection = (
   return { items }
 }
 
-export const getErrorMessage = (error: unknown): string => {
-  if (error instanceof Error) {
-    if (error.message.includes('permission-denied'))
-      return 'Your account does not have access to this household.'
-    if (error.message.includes('unavailable') || error.message.includes('offline'))
-      return 'Could not save. Check your connection and try again.'
-    return error.message
+export const getErrorMessage = (error: unknown, action: 'load' | 'save' = 'save'): string => {
+  const failure = action === 'load' ? 'Could not load your household.' : 'Could not save.'
+  if (error instanceof FirebaseError) {
+    switch (error.code) {
+      case 'permission-denied':
+        return 'Your account does not have access to this household.'
+      case 'unavailable':
+        return `${failure} Check your connection and try again.`
+      case 'aborted':
+        return `${failure} Someone else made a change at the same time. Please try again.`
+      case 'resource-exhausted':
+        return `${failure} Too many changes at once. Wait a moment and try again.`
+      default:
+        return `${failure} Please try again.`
+    }
   }
+  if (error instanceof ZodError) return `${failure} Some household data is invalid.`
+  if (error instanceof Error) return error.message
   return 'Something went wrong. Please try again.'
 }

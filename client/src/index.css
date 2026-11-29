@@ -233,6 +233,9 @@
   .error {
     @apply rounded-lg bg-danger-soft text-danger p-3 text-sm;
   }
+  .warning {
+    @apply rounded-lg bg-soft text-foreground p-3 text-sm mb-4;
+  }
   /* Always rendered so screen readers announce updates; takes no space while empty. */
   .notice {
     @apply text-sm text-success mb-4;

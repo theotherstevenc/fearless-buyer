@@ -1,4 +1,5 @@
 import * as Tabs from '@radix-ui/react-tabs'
+import { FirebaseError } from 'firebase/app'
 import { signOut } from 'firebase/auth'
 import { LogOut, Plus, Settings2 } from 'lucide-react'
 import { useState } from 'react'
@@ -74,7 +75,9 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
       await signOut(auth)
     } catch (error) {
       console.error('Sign-out failed', error)
-      setError(getErrorMessage(error))
+      setError(
+        error instanceof FirebaseError ? 'Could not sign out. Please try again.' : getErrorMessage(error),
+      )
       setIsBusy(false)
     }
   }
@@ -105,8 +108,11 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
   }
   // Store management and list resets still use server transactions, so they need a live connection.
   // Pending list writes don't block them: transactions read from the server, and gating on
-  // hasPendingWrites made these buttons flicker on every selection.
+  // pending writes made these buttons flicker on every selection.
   const disabled = isBusy || !isOnline || household.isFromCache
+  // Management writes are computed from the visible rows, so they pause while any are hidden as invalid.
+  const hasInvalidRows = household.invalidCount > 0
+  const isStoreDisabled = disabled || hasInvalidRows
   const count = data ? Object.keys(data.list.items).length : 0
   const connectionMessage = !isOnline
     ? 'List changes will sync when you reconnect.'
@@ -126,7 +132,7 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
             <div className="flex shrink-0 gap-1">
               <button
                 className="header-button"
-                disabled={disabled || !data || data.sections.length === 0}
+                disabled={isStoreDisabled || !data || data.sections.length === 0}
                 onClick={() => setIsAddingItem(true)}
                 aria-label="Add item"
                 title="Add item"
@@ -135,7 +141,7 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
               </button>
               <button
                 className="header-button"
-                disabled={disabled || !data}
+                disabled={isStoreDisabled || !data}
                 onClick={() => setIsManaging(true)}
                 aria-label="Manage store and catalog"
                 title="Manage store and catalog"
@@ -172,6 +178,12 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
         <div className="notice" role="status" aria-live="polite">
           {notice}
         </div>
+        {hasInvalidRows && (
+          <p className="warning" role="status">
+            Some store items could not be read and are hidden. Store changes are paused until they are fixed.
+            Shopping still works.
+          </p>
+        )}
         {household.isLoading && (
           <p role="status" className="empty-state">
             Loading your items...
@@ -203,7 +215,7 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
         )}
         {data && isAddingItem && <ItemEditor data={data} onClose={() => setIsAddingItem(false)} />}
         {data && isManaging && (
-          <StoreManager data={data} isDisabled={disabled} onClose={() => setIsManaging(false)} />
+          <StoreManager data={data} isDisabled={isStoreDisabled} onClose={() => setIsManaging(false)} />
         )}
         <footer className="app-footer">
           <p>Made for your household. No aisle numbers required.</p>

@@ -1,5 +1,7 @@
 import { onSnapshot } from 'firebase/firestore'
+import type { QueryDocumentSnapshot, SnapshotMetadata } from 'firebase/firestore'
 import { useCallback, useEffect, useState } from 'react'
+import type { z } from 'zod'
 
 import { getErrorMessage } from '../lib/groceries'
 import {
@@ -16,9 +18,35 @@ interface HouseholdResult {
   data: HouseholdData | null
   isLoading: boolean
   isFromCache: boolean
-  hasPendingWrites: boolean
+  /** Section and catalog documents that failed validation and are hidden. */
+  invalidCount: number
   error: string | null
   retry: () => void
+}
+
+type SnapshotKey = 'household' | 'sections' | 'catalog' | 'list' | 'order'
+const REQUIRED_KEYS: SnapshotKey[] = ['household', 'sections', 'catalog', 'list', 'order']
+const SNAPSHOT_OPTIONS = { includeMetadataChanges: true }
+
+interface ParsedRows<T> {
+  rows: (T & { id: string })[]
+  invalidCount: number
+}
+
+// One bad row should not hide the whole household, so invalid rows are logged and skipped.
+const parseRows = <T>(docs: QueryDocumentSnapshot[], schema: z.ZodType<T>): ParsedRows<T> => {
+  const rows: (T & { id: string })[] = []
+  let invalidCount = 0
+  for (const doc of docs) {
+    const result = schema.safeParse(doc.data())
+    if (result.success) {
+      rows.push({ ...result.data, id: doc.id })
+    } else {
+      invalidCount += 1
+      console.error(`Skipped invalid document ${doc.ref.path}`, result.error)
+    }
+  }
+  return { rows, invalidCount }
 }
 
 export const useHousehold = (userId: string): HouseholdResult => {
@@ -26,7 +54,7 @@ export const useHousehold = (userId: string): HouseholdResult => {
     data: null,
     isLoading: true,
     isFromCache: true,
-    hasPendingWrites: false,
+    invalidCount: 0,
     error: null,
   })
   const [attempt, setAttempt] = useState(0)
@@ -35,11 +63,10 @@ export const useHousehold = (userId: string): HouseholdResult => {
   useEffect(() => {
     let disposed = false
     let failed = false
-    const ready = new Set<string>()
-    const cached = new Map<string, boolean>()
-    const pending = new Map<string, boolean>()
+    const cached = new Map<SnapshotKey, boolean>()
+    const invalid = { sections: 0, catalog: 0 }
     const data: HouseholdData = { sections: [], catalog: [], list: { items: {} }, revision: 0 }
-    setState({ data: null, isLoading: true, isFromCache: true, hasPendingWrites: false, error: null })
+    setState({ data: null, isLoading: true, isFromCache: true, invalidCount: 0, error: null })
 
     const fail = (error: unknown) => {
       if (disposed) return
@@ -49,98 +76,83 @@ export const useHousehold = (userId: string): HouseholdResult => {
         ...current,
         data: null,
         isLoading: false,
-        error: getErrorMessage(error),
+        error: getErrorMessage(error, 'load'),
       }))
     }
-    const publish = (key: string, fromCache: boolean, hasPendingWrites: boolean) => {
-      ready.add(key)
-      cached.set(key, fromCache)
-      pending.set(key, hasPendingWrites)
-      if (disposed || failed || ready.size !== 5) return
+    const handle = (key: SnapshotKey, metadata: SnapshotMetadata, apply: () => void) => {
+      try {
+        apply()
+      } catch (error) {
+        fail(error)
+        return
+      }
+      cached.set(key, metadata.fromCache)
+      if (disposed || failed || cached.size !== REQUIRED_KEYS.length) return
       setState({
         data: { ...data },
         isLoading: false,
         isFromCache: [...cached.values()].some(Boolean),
-        hasPendingWrites: [...pending.values()].some(Boolean),
+        invalidCount: invalid.sections + invalid.catalog,
         error: null,
       })
     }
+
     const unsubscribes = [
       onSnapshot(
         householdRef,
-        { includeMetadataChanges: true },
-        (snapshot) => {
-          try {
+        SNAPSHOT_OPTIONS,
+        (snapshot) =>
+          handle('household', snapshot.metadata, () => {
+            if (!snapshot.exists())
+              throw new Error('Household setup is incomplete. Create the household first.')
             const household = householdSchema.parse(snapshot.data())
             if (!household.memberUids.includes(userId))
               throw new Error('Your account is not a household member.')
-            publish('household', snapshot.metadata.fromCache, snapshot.metadata.hasPendingWrites)
-          } catch (error) {
-            fail(error)
-          }
-        },
+          }),
         fail,
       ),
       onSnapshot(
         sectionsRef,
-        { includeMetadataChanges: true },
-        (snapshot) => {
-          try {
-            data.sections = snapshot.docs.map((item) => ({
-              ...sectionSchema.parse(item.data()),
-              id: item.id,
-            }))
-            publish('sections', snapshot.metadata.fromCache, snapshot.metadata.hasPendingWrites)
-          } catch (error) {
-            fail(error)
-          }
-        },
+        SNAPSHOT_OPTIONS,
+        (snapshot) =>
+          handle('sections', snapshot.metadata, () => {
+            const parsed = parseRows(snapshot.docs, sectionSchema)
+            data.sections = parsed.rows
+            invalid.sections = parsed.invalidCount
+          }),
         fail,
       ),
       onSnapshot(
         catalogRef,
-        { includeMetadataChanges: true },
-        (snapshot) => {
-          try {
-            data.catalog = snapshot.docs.map((item) => ({
-              ...catalogItemSchema.parse(item.data()),
-              id: item.id,
-            }))
-            publish('catalog', snapshot.metadata.fromCache, snapshot.metadata.hasPendingWrites)
-          } catch (error) {
-            fail(error)
-          }
-        },
+        SNAPSHOT_OPTIONS,
+        (snapshot) =>
+          handle('catalog', snapshot.metadata, () => {
+            const parsed = parseRows(snapshot.docs, catalogItemSchema)
+            data.catalog = parsed.rows
+            invalid.catalog = parsed.invalidCount
+          }),
         fail,
       ),
       onSnapshot(
         listRef,
-        { includeMetadataChanges: true },
-        (snapshot) => {
-          try {
+        SNAPSHOT_OPTIONS,
+        (snapshot) =>
+          handle('list', snapshot.metadata, () => {
             if (!snapshot.exists())
               throw new Error('Household setup is incomplete. Create the active list first.')
             data.list = activeListSchema.parse(snapshot.data())
-            publish('list', snapshot.metadata.fromCache, snapshot.metadata.hasPendingWrites)
-          } catch (error) {
-            fail(error)
-          }
-        },
+          }),
         fail,
       ),
       onSnapshot(
         orderRef,
-        { includeMetadataChanges: true },
-        (snapshot) => {
-          try {
+        SNAPSHOT_OPTIONS,
+        (snapshot) =>
+          handle('order', snapshot.metadata, () => {
             if (!snapshot.exists())
               throw new Error('Household setup is incomplete. Create the ordering record first.')
             data.revision = orderingSchema.parse(snapshot.data()).revision
-            publish('order', snapshot.metadata.fromCache, snapshot.metadata.hasPendingWrites)
-          } catch (error) {
-            fail(error)
-          }
-        },
+          }),
         fail,
       ),
     ]
