@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 
 import { auth } from '../lib/firebase'
+import { reportError } from '../lib/reportError'
 
 export const LoginPage = () => {
   const [email, setEmail] = useState('')
@@ -19,7 +20,7 @@ export const LoginPage = () => {
     try {
       await signInWithEmailAndPassword(auth, email.trim(), password)
     } catch (error) {
-      console.error('Login failed', error)
+      reportError('Login failed', error)
       setError('Could not sign in. Check your email and password, or try again when connected.')
     } finally {
       setIsBusy(false)
@@ -37,7 +38,7 @@ export const LoginPage = () => {
       await sendPasswordResetEmail(auth, email.trim())
       setNotice('If an account matches, a password reset email will arrive shortly.')
     } catch (error) {
-      console.error('Password reset failed', error)
+      reportError('Password reset failed', error)
       setError('Could not request a password reset. Check your email and connection, then try again.')
     } finally {
       setIsBusy(false)

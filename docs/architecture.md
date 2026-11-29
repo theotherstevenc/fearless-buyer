@@ -19,13 +19,15 @@ the reasons behind the main choices are in [`decisions/`](decisions/).
 
 | Path                           | Role                                                                                                                                                                                                                                      |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `main.tsx`                     | Mounts the app inside `ErrorBoundary` and `AuthProvider`                                                                                                                                                                                  |
+| `main.tsx`                     | Starts error capture, then mounts the app inside `ErrorBoundary` and `AuthProvider`                                                                                                                                                       |
 | `App.tsx`                      | Auth gate, header, tabs, connection state, sign-out, and the store manager entry point                                                                                                                                                    |
 | `lib/firebase.ts`              | SDK setup, persistent multi-tab Firestore cache, emulator wiring, and the production config guard                                                                                                                                         |
 | `lib/groceries.ts`             | Pure helpers: `sortSections`, catalog/list projection, list changes, `StaleRevisionError`, and `getErrorMessage`                                                                                                                          |
+| `lib/reportError.ts`           | `reportError(context, error)`: logs to the console and forwards to the error log once it is installed                                                                                                                                     |
 | `schemas/models.ts`            | Zod schemas for every Firestore document and form; TypeScript types come from `z.infer`                                                                                                                                                   |
 | `services/groceries.ts`        | All Firestore writes ([ADR 002](decisions/002-plain-writes-for-list-changes.md), [ADR 006](decisions/006-services-as-module-singletons.md))                                                                                               |
 | `services/session.ts`          | `signOutOfDevice`: sign out, and clear the local cache once changes have synced                                                                                                                                                           |
+| `services/errorLog.ts`         | `startErrorCapture`: sends reported errors, uncaught errors, and CSP violations to `errors` ([ADR 008](decisions/008-write-only-error-log.md))                                                                                            |
 | `hooks/useHousehold.ts`        | Live listeners for the household, sections, catalog, list, and ordering; per-document validation                                                                                                                                          |
 | `hooks/useConnectivity.ts`     | Browser online/offline state                                                                                                                                                                                                              |
 | `hooks/useConfirmThenClose.ts` | "✓ Moved"/"✓ Added" confirmation, then the exit animation                                                                                                                                                                                 |
@@ -43,13 +45,14 @@ provisioning), and `data/catalogSeed.json`.
 Everything lives under one provisioned household, `households/{householdId}`
 (`VITE_HOUSEHOLD_ID`, default `home`).
 
-| Document                 | Contents                                                                                                                                         |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `households/{id}`        | `memberUids` (the two Auth UIDs). Clients can read it but never write it.                                                                        |
-| `…/sections/{sectionId}` | `name`, `sortOrder`, `itemCount`, `lastItemId`, `updatedAt`                                                                                      |
-| `…/catalog/{itemId}`     | `name`, `sectionId`, `sortOrder`, `updatedAt`                                                                                                    |
-| `…/shoppingLists/active` | `items`: a map of catalog item ID → `{ quantity: 1, completed }`, plus `changedItemId` ([ADR 001](decisions/001-single-active-list-document.md)) |
-| `…/metadata/ordering`    | `revision`, the management conflict check ([ADR 003](decisions/003-global-ordering-revision.md))                                                 |
+| Document                 | Contents                                                                                                                                            |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `households/{id}`        | `memberUids` (the two Auth UIDs). Clients can read it but never write it.                                                                           |
+| `…/sections/{sectionId}` | `name`, `sortOrder`, `itemCount`, `lastItemId`, `updatedAt`                                                                                         |
+| `…/catalog/{itemId}`     | `name`, `sectionId`, `sortOrder`, `updatedAt`                                                                                                       |
+| `…/shoppingLists/active` | `items`: a map of catalog item ID → `{ quantity: 1, completed }`, plus `changedItemId` ([ADR 001](decisions/001-single-active-list-document.md))    |
+| `…/metadata/ordering`    | `revision`, the management conflict check ([ADR 003](decisions/003-global-ordering-revision.md))                                                    |
+| `…/errors/{autoId}`      | Client error reports: `context`, `message`, `stack`, `userAgent`, `uid`, `createdAt`. Write-only ([ADR 008](decisions/008-write-only-error-log.md)) |
 
 - IDs are permanent; position is only `sortOrder`. Rows are sorted by section
   order, then item order, then ID as a tie-breaker.
@@ -93,11 +96,14 @@ management write must follow the same pattern
   - single-entry list updates, checked against `changedItemId`
   - the empty-list reset
   - revision increments
+- Members can create error reports but nobody can read, change, or delete them
+  from a client. A report must carry the writer's own `uid`, the server time,
+  and only the known fields, each within a size limit.
 - Deleting a catalog item requires the section's count to go down in the same
   write and the item to have no list entry.
 - `tests/firestore.test.ts` covers these rules against the emulator: access,
-  invalid writes, section integrity, concurrent edits, deletion races, and
-  reset.
+  invalid writes, section integrity, concurrent edits, deletion races, reset,
+  and the error log.
 
 ## Sync, offline, and errors
 
@@ -112,6 +118,12 @@ management write must follow the same pattern
   server connection: `isFromCache` disables management.
 - `getErrorMessage(error, 'load' | 'save')` turns FirebaseError codes into
   plain-language messages. Only `aborted` means "someone else made a change".
+- Failures go through `reportError(context, error)`, which logs to the console.
+  Once `startErrorCapture()` runs (from `main.tsx`), it also writes a report to
+  `households/{id}/errors` for a signed-in member, along with uncaught errors,
+  unhandled rejections, and `securitypolicyviolation` events. Repeats of the same
+  context and message are sent once, and at most 20 reports per page load.
+  Offline, reports wait in the local cache. Read them in the Firebase console.
 - `signOutOfDevice(isOnline)`: when online, it waits up to 5 s for pending
   writes. If everything synced, it signs out, terminates Firestore, clears the
   IndexedDB cache, and reloads. Otherwise it only signs out, keeping unsynced
@@ -122,7 +134,17 @@ management write must follow the same pattern
 ## Hosting, caching, and the service worker
 
 - Hosting serves `client/dist` as a single-page app. Every response gets
-  `nosniff`, a strict referrer policy, and `X-Frame-Options: DENY`.
+  `nosniff`, a strict referrer policy, `X-Frame-Options: DENY`, and a
+  `Permissions-Policy` that turns off camera, location, microphone, payment,
+  and USB.
+- A Content Security Policy runs in report-only mode
+  (`Content-Security-Policy-Report-Only`). It allows only this origin for
+  scripts, styles, fonts, workers, and the manifest; `data:` images; the
+  Firestore, Identity Toolkit, and Secure Token APIs for connections; and the
+  project's `firebaseapp.com` auth domain for frames. There is no report URL;
+  the browser's `securitypolicyviolation` events reach the error log instead.
+  Once the log stays clean after a deploy, rename the header to
+  `Content-Security-Policy` to enforce it.
 - `/assets/**` (hashed files) is cached for a year as immutable. Everything else,
   including `index.html`, `sw.js`, and the manifest, is `no-cache`.
 - The service worker uses `registerType: 'prompt'` and precaches the app shell
@@ -151,6 +173,8 @@ management write must follow the same pattern
   write per second. That suits two people and one store, not large inventories.
 - If both members choose the same item at almost the same moment, the later
   write can clear its checkmark (accepted).
+- The error log has no retention or alerting. Check it after deploys and delete
+  old reports in the console.
 - One global ordering revision means two people editing the store layout at
   once see a "try again" message. Finer-grained revisions are worth it only if
   that becomes a real nuisance.

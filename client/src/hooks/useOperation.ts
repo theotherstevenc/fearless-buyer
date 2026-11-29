@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 
 import { getErrorMessage } from '../lib/groceries'
+import { reportError } from '../lib/reportError'
 
 type ToMessage = (error: unknown) => string
 
@@ -21,7 +22,7 @@ export const useOperation = (): Operation => {
   // A ref, not state, so a second tap in the same render can't start a duplicate operation.
   const isRunningRef = useRef(false)
   const fail = useCallback((failure: unknown, logLabel: string, toMessage: ToMessage = getErrorMessage) => {
-    console.error(logLabel, failure)
+    reportError(logLabel, failure)
     setError(toMessage(failure))
   }, [])
   const run = useCallback(

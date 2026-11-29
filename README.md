@@ -164,7 +164,7 @@ Client settings are read from `client/.env.local`. Use `client/.env.example` as 
 
 ## Deploying
 
-Fearless Buyer runs at https://fearless-buyer.web.app (Firebase project `fearless-buyer`, set in `.firebaserc`). The steps below are how that project was set up. Follow them for a new project. For routine releases, only step 8 is needed, followed by the release checklist in [`docs/handoff.md`](docs/handoff.md). Each step changes real infrastructure, so it's worth going through deliberately.
+Fearless Buyer runs at https://fearless-buyer.web.app (Firebase project `fearless-buyer`, set in `.firebaserc`). The steps below are how that project was set up. Follow them for a new project. For routine releases, only step 8 is needed (plus step 5 first if `firestore.rules` changed), followed by the release checklist in [`docs/handoff.md`](docs/handoff.md). Each step changes real infrastructure, so it's worth going through deliberately.
 
 1. In the [Firebase console](https://console.firebase.google.com/), create a Firebase project and enable **Email/Password** sign-in.
 2. Create a **Firestore database** in production mode, which denies all access until the rules are deployed. Its location can't be changed later, so pick one near you.

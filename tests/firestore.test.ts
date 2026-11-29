@@ -14,6 +14,7 @@ import {
   deleteDoc,
   deleteField,
   FieldPath,
+  serverTimestamp,
   writeBatch,
 } from 'firebase/firestore'
 import type { Firestore } from 'firebase/firestore'
@@ -26,13 +27,14 @@ let env: RulesTestEnvironment
 let one: Firestore
 let two: Firestore
 let services: typeof import('../client/src/services/groceries')
+let errorLog: typeof import('../client/src/services/errorLog')
 const path = 'households/home'
 
 // rules-unit-testing returns the compat Firestore type. Modular SDK functions
 // unwrap compat instances at runtime, so only the static type needs adapting.
 const asModular = (db: ReturnType<RulesTestContext['firestore']>): Firestore => db as unknown as Firestore
 
-vi.mock('../client/src/lib/firebase', () => ({ db: one, householdId: 'home' }))
+vi.mock('../client/src/lib/firebase', () => ({ auth: null, db: one, householdId: 'home' }))
 
 beforeAll(async () => {
   env = await initializeTestEnvironment({
@@ -42,6 +44,7 @@ beforeAll(async () => {
   one = asModular(env.authenticatedContext('buyer-one').firestore())
   two = asModular(env.authenticatedContext('buyer-two').firestore())
   services = await import('../client/src/services/groceries')
+  errorLog = await import('../client/src/services/errorLog')
 })
 
 beforeEach(async () => {
@@ -295,5 +298,36 @@ describe('two-session synchronization', () => {
     ])
     expect(results[0].status).toBe('fulfilled')
     expect((await getDoc(ref)).data()).toEqual({ items: {} })
+  })
+})
+
+describe('client error log', () => {
+  const report = { context: 'Save failed', message: 'Error: boom', stack: '', userAgent: 'test' }
+  const errorsPath = `${path}/errors`
+
+  it('accepts a report from the service and hides it from every member', async () => {
+    await assertSucceeds(errorLog.writeErrorReport(report, 'buyer-one'))
+    const ids: string[] = []
+    await env.withSecurityRulesDisabled(async (context) => {
+      const saved = await getDocs(collection(context.firestore(), errorsPath))
+      saved.forEach((snapshot) => ids.push(snapshot.id))
+    })
+    expect(ids).toHaveLength(1)
+    const id = ids[0]
+    await assertFails(getDocs(collection(one, errorsPath)))
+    await assertFails(getDoc(doc(one, `${errorsPath}/${id}`)))
+    await assertFails(updateDoc(doc(one, `${errorsPath}/${id}`), { message: 'changed' }))
+    await assertFails(deleteDoc(doc(one, `${errorsPath}/${id}`)))
+  })
+  it('denies outsiders, forged authors, client timestamps, oversized text and extra fields', async () => {
+    const valid = { ...report, uid: 'buyer-one', createdAt: serverTimestamp() }
+    const outsider = asModular(env.authenticatedContext('outsider').firestore())
+    await assertFails(setDoc(doc(outsider, `${errorsPath}/a`), { ...valid, uid: 'outsider' }))
+    await assertFails(setDoc(doc(one, `${errorsPath}/b`), { ...valid, uid: 'buyer-two' }))
+    await assertFails(setDoc(doc(one, `${errorsPath}/c`), { ...valid, createdAt: new Date() }))
+    await assertFails(setDoc(doc(one, `${errorsPath}/d`), { ...valid, message: 'x'.repeat(1001) }))
+    await assertFails(setDoc(doc(one, `${errorsPath}/e`), { ...valid, context: '' }))
+    await assertFails(setDoc(doc(one, `${errorsPath}/f`), { ...valid, email: 'someone@example.com' }))
+    await assertSucceeds(setDoc(doc(one, `${errorsPath}/g`), valid))
   })
 })

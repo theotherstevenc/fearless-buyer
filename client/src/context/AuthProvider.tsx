@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { auth } from '../lib/firebase'
+import { reportError } from '../lib/reportError'
 import { authContext } from './authContextValue'
 import type { AuthContextValue } from './authContextValue'
 
@@ -18,7 +19,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
         auth,
         (user) => setState({ user, isLoading: false, error: null }),
         (error) => {
-          console.error('Authentication listener failed', error)
+          reportError('Authentication listener failed', error)
           setState({
             user: null,
             isLoading: false,
