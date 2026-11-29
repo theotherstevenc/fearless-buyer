@@ -1,5 +1,7 @@
 import { useRegisterSW } from 'virtual:pwa-register/react'
 
+import { reportError } from '../lib/reportError'
+
 // Installed home-screen apps can stay open for days without a navigation, so check periodically too.
 const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000
 
@@ -11,7 +13,7 @@ export const UpdatePrompt = () => {
     onRegisteredSW: (_url, registration) => {
       if (registration) setInterval(() => void registration.update(), UPDATE_CHECK_INTERVAL_MS)
     },
-    onRegisterError: (error) => console.error('Service worker registration failed', error),
+    onRegisterError: (error) => reportError('Service worker registration failed', error),
   })
   if (!needRefresh) return null
   return (

@@ -2,6 +2,7 @@ import { signOut } from 'firebase/auth'
 import { clearIndexedDbPersistence, terminate, waitForPendingWrites } from 'firebase/firestore'
 
 import { auth, db } from '../lib/firebase'
+import { reportError } from '../lib/reportError'
 
 const PENDING_WRITES_TIMEOUT_MS = 5000
 
@@ -26,7 +27,7 @@ export const signOutOfDevice = async (isOnline: boolean): Promise<void> => {
     await clearIndexedDbPersistence(db)
   } catch (error) {
     // Another open tab keeps the cache in use; it is cleared on a later sign-out instead.
-    console.error('Could not clear the on-device cache', error)
+    reportError('Could not clear the on-device cache', error)
   }
   // The terminated Firestore instance cannot be reused, so start fresh.
   window.location.reload()

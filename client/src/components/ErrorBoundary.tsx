@@ -1,5 +1,7 @@
 import { Component } from 'react'
-import type { ErrorInfo, ReactNode } from 'react'
+import type { ReactNode } from 'react'
+
+import { reportError } from '../lib/reportError'
 
 interface ErrorBoundaryProps {
   children: ReactNode
@@ -13,8 +15,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   static getDerivedStateFromError(): ErrorBoundaryState {
     return { hasError: true }
   }
-  componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error('Application render failed', error, info.componentStack)
+  componentDidCatch(error: Error): void {
+    reportError('Application render failed', error)
   }
   render(): ReactNode {
     if (this.state.hasError)

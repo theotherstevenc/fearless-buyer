@@ -14,3 +14,4 @@ the old one instead of rewriting history.
 | [005](005-service-worker-with-prompted-updates.md) | A service worker caches the app shell; updates are prompted     | Accepted |
 | [006](006-services-as-module-singletons.md)        | Firebase and service modules are module-level singletons        | Accepted |
 | [007](007-no-browser-automation.md)                | No browser automation tests                                     | Accepted |
+| [008](008-write-only-error-log.md)                 | Client errors go to a write-only Firestore collection           | Accepted |

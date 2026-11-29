@@ -9,6 +9,9 @@ service cloud.firestore {
       return value is string && value.size() > 0 && value.size() <= 100 &&
         value.matches('.*\\S.*');
     }
+    function validText(value, minSize, maxSize) {
+      return value is string && value.size() >= minSize && value.size() <= maxSize;
+    }
     function catalogPath(householdId, itemId) {
       return /databases/$(database)/documents/households/$(householdId)/catalog/$(itemId);
     }
@@ -101,6 +104,19 @@ service cloud.firestore {
           request.resource.data.keys().hasOnly(['items', 'changedItemId']) &&
           request.resource.data.items is map && validListUpdate(householdId);
         allow delete: if false;
+      }
+      // Write-only client error log (see client/src/services/errorLog.ts). Read it in the console.
+      match /errors/{errorId} {
+        allow create: if member(householdId) &&
+          request.resource.data.keys().hasOnly(['context', 'message', 'stack', 'userAgent', 'uid', 'createdAt']) &&
+          request.resource.data.keys().hasAll(['context', 'message', 'stack', 'userAgent', 'uid', 'createdAt']) &&
+          validText(request.resource.data.context, 1, 100) &&
+          validText(request.resource.data.message, 0, 1000) &&
+          validText(request.resource.data.stack, 0, 4000) &&
+          validText(request.resource.data.userAgent, 0, 300) &&
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.createdAt == request.time;
+        allow read, update, delete: if false;
       }
       match /metadata/ordering {
         allow read: if member(householdId);

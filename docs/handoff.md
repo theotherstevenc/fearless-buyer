@@ -19,9 +19,10 @@ Dated session history from before this split is in Git
   seed catalog.
 - Roadmap: `architecture-review.md` §4, one branch per step.
   - Done: 1 Hygiene (#5), 2 CI (#6), 3 Resilience (#12), 4 Offline (#13),
-    5 Docs (#14).
-  - In progress: 6 Structure.
-  - Next: 7 Hardening, 8 As needed.
+    5 Docs (#14), 6 Structure (#15).
+  - In progress: 7 Hardening (report-only CSP, `Permissions-Policy`, and the
+    write-only `errors` log).
+  - Next: 8 As needed.
 - The Step 4 offline app shell and update banner reach phones only once Hosting
   is redeployed from `main` (each deploy needs approval).
 
@@ -29,12 +30,13 @@ Dated session history from before this split is in Git
 
 1. On `main`, pull, then create a branch for the next roadmap step.
 2. Start the next step and plan it in detail when you start it.
-   - Step 7 (Hardening): a CSP in report-only mode first, then lightweight error
-     capture.
    - Step 8 (As needed): Dependabot majors #8–#11, an immediate mouse drag on
      desktop instead of the 300 ms hold, quantity UI, search, and seed import
      tooling.
-3. After the next deploy, run the release checklist below on a phone.
+3. After the next deploy, run the release checklist below on a phone. Deploy
+   the rules too (`errors` is new), then check `households/home/errors` in the
+   Firebase console for CSP violations. When it stays clean for a week or so,
+   enforce the CSP by renaming the header in `firebase.json`.
 
 ## Release checklist
 

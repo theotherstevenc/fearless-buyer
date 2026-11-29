@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { z } from 'zod'
 
 import { getErrorMessage } from '../lib/groceries'
+import { reportError } from '../lib/reportError'
 import {
   activeListSchema,
   catalogItemSchema,
@@ -43,7 +44,7 @@ const parseRows = <T>(docs: QueryDocumentSnapshot[], schema: z.ZodType<T>): Pars
       rows.push({ ...result.data, id: doc.id })
     } else {
       invalidCount += 1
-      console.error(`Skipped invalid document ${doc.ref.path}`, result.error)
+      reportError(`Skipped invalid document ${doc.ref.path}`, result.error)
     }
   }
   return { rows, invalidCount }
@@ -71,7 +72,7 @@ export const useHousehold = (userId: string): HouseholdResult => {
     const fail = (error: unknown) => {
       if (disposed) return
       failed = true
-      console.error('Household subscription failed', error)
+      reportError('Household subscription failed', error)
       setState((current) => ({
         ...current,
         data: null,

@@ -5,7 +5,10 @@ import { App } from './App'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { UpdatePrompt } from './components/UpdatePrompt'
 import { AuthProvider } from './context/AuthProvider'
+import { startErrorCapture } from './services/errorLog'
 import './index.css'
+
+startErrorCapture()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
