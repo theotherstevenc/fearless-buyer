@@ -98,6 +98,8 @@ The emulators have no access control, so anyone on the network could read or era
 | `npm run test:rules`   | Firestore security rules tests against temporary emulators |
 | `npm run validate`     | All of the above, in order                                 |
 
+GitHub Actions runs `npm run validate` on every pull request and on pushes to `main` (`.github/workflows/ci.yml`). Dependabot opens weekly dependency PRs: minor and patch updates grouped together, major updates one at a time.
+
 `test:rules` starts its own temporary emulators and never touches your saved data. If the emulators are already running, run the rules tests against them instead:
 
 ```bash

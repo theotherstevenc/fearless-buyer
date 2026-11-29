@@ -61,7 +61,8 @@ sequencing" is now the working roadmap. Work through its steps in order, one
 branch per step, and plan each step in detail only when starting it. The items
 below are folded into that sequence (phone check → release checklist in step 5;
 service worker and cache clearing → step 4; `hasPendingWrites` → step 3; mouse
-drag → step 8). Step 1 (Hygiene) is in progress on `chore-repo-hygiene`.
+drag → step 8). Step 1 (Hygiene) was merged via pull request #5. Step 2 (CI)
+is in progress on `ci-add-github-actions`.
 
 **Start next session with:**
 
