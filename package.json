@@ -28,7 +28,7 @@
     "rehearse:production": "firebase emulators:exec --only auth,firestore --project demo-fearless-buyer-rehearsal \"tsx scripts/setupProduction.ts --project demo-fearless-buyer-rehearsal --member one@example.test --member two@example.test --seed\""
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.0",
+    "@eslint/js": "^10.0.1",
     "@firebase/rules-unit-testing": "^6.0.0",
     "@types/node": "^24.13.3",
     "eslint": "^9.39.0",
