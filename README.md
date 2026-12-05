@@ -1,6 +1,6 @@
 # Fearless Buyer
 
-A small, shared grocery list for a two-person household. Keep a catalog of the things you usually buy, arranged in the order you walk through your store. Pick what you need, then shop down a list that's already sorted for the trip.
+A small, shared grocery list for a two-person household. Keep a catalog of the things you usually buy, arranged in the order you walk through each store you shop at. Pick what you need, then shop down a list that's already sorted for the trip.
 
 Changes sync in real time, so you can both add to the list from home and check things off in the aisles without stepping on each other.
 
@@ -8,6 +8,7 @@ Changes sync in real time, so you can both add to the list from home and check t
 
 - **Catalog:** your reusable groceries, in store order. Select an item to add it to the list. Use **+** in the header to add something new.
 - **Grocery List:** what you've picked for this trip, in the same order. Check items off as they go in the cart, or remove anything you no longer need. When you're done, **New list** clears the trip and leaves your catalog as it was.
+- **Stores:** tap the store name in the header to switch stores or add one. Each store has its own catalog, list, and layout.
 - **Store management:** create sections that match your store's layout, then drag items and sections into place. Arrow buttons offer a keyboard-friendly alternative to dragging.
 - **Two members, one household:** both accounts can shop and edit. Firestore security rules keep everyone else out.
 - **Works with no signal:** add it to your home screen and it opens even in a dead zone. Changes sync when you reconnect. When a new version is ready, a banner offers to reload; the app never reloads on its own mid-trip.
@@ -45,7 +46,7 @@ The app runs against local Firebase emulators, so no real Firebase project is in
 npm run emulators
 ```
 
-In a second terminal, create two local accounts and an empty household:
+In a second terminal, create two local accounts and a household with two empty stores (Trader Joe's and Target):
 
 ```bash
 npm run setup:local
@@ -54,6 +55,14 @@ npm run setup:local
 The script prints two sign-in emails (`buyer1@example.test` and `buyer2@example.test`) with freshly generated passwords. Those passwords aren't saved anywhere, so jot them down before pressing Enter. If you lose them, you can reset them in the Emulator UI at http://127.0.0.1:4000.
 
 Once a household exists, running `setup:local` again leaves it alone. You don't need to run it after this first time.
+
+If your local household was created before stores existed, the app shows "No stores yet". With the emulators running, move its data into a Trader Joe's store (type `demo-fearless-buyer` when asked), then remove the old copies:
+
+```bash
+export FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080
+npm run migrate:stores -- --project demo-fearless-buyer
+npm run migrate:stores -- --project demo-fearless-buyer --delete-legacy
+```
 
 Stop the emulators with a single Ctrl-C (see below) so your new household is saved.
 
@@ -117,9 +126,9 @@ The service worker (offline app shell and update banner, via `vite-plugin-pwa`) 
 ## How data flows
 
 1. You sign in with Firebase Authentication. The security rules allow access only if your account is one of the household's two members.
-2. `useHousehold` opens live listeners on the household's sections, catalog, and active list. Every document is checked against a Zod schema before the screens see it.
+2. `useStores` loads the household's stores, and `useStoreData` opens live listeners on the current store's sections, catalog, and active list. Every document is checked against a Zod schema before the screens see it.
 3. Choosing, checking, or removing an item writes one entry of the list document. Firestore shows the change at once, saves it offline if needed, and syncs it in the background.
-4. Store changes and **New list** run as transactions that need a connection. They check a shared revision so two people can't silently overwrite each other's layout edits.
+4. Store changes and **New list** run as transactions that need a connection. They check the store's shared revision so two people can't silently overwrite each other's layout edits.
 5. The other member's listeners receive the change, and their screen updates without a refresh.
 
 More detail is in [`docs/architecture.md`](docs/architecture.md), and the reasoning is in [`docs/decisions/`](docs/decisions/).
@@ -130,7 +139,7 @@ More detail is in [`docs/architecture.md`](docs/architecture.md), and the reason
 client/                  React app (npm workspace)
   src/components/        Screens and UI pieces (Catalog, Grocery List, store manager)
   src/context/           Authentication context
-  src/hooks/             Live household data and connectivity
+  src/hooks/             Live store data, the current store, and connectivity
   src/lib/               Firebase setup and pure grocery helpers
   src/schemas/           Zod schemas for Firestore data
   src/services/          Firestore writes: plain list updates, transactions for catalog changes
@@ -140,7 +149,8 @@ docs/architecture.md     How it's built: data model, writes, sync, and offline
 docs/decisions/          Short architecture decision records (ADRs)
 docs/handoff.md          Current status, next steps, and the release checklist
 scripts/setupLocal.ts    Creates the local accounts and household
-scripts/setupProduction.ts  Creates the production household and member accounts
+scripts/setupProduction.ts  Creates the production household, its first store, and member accounts
+scripts/migrateToStores.ts  One-time move of a pre-stores household into a store
 tests/                   Firestore security rules tests
 firestore.rules          Security rules
 firebase.json            Hosting and emulator configuration
@@ -185,14 +195,14 @@ Fearless Buyer runs at https://fearless-buyer.web.app (Firebase project `fearles
    ./node_modules/.bin/firebase deploy --only hosting
    ```
 
-The real household starts with an empty catalog unless you pass `--seed` to the setup script. Otherwise, add your store's sections and groceries in the app.
+The real household starts with one store (Trader Joe's unless you pass `--store`) and an empty catalog unless you pass `--seed` to the setup script. Otherwise, add your store's sections and groceries in the app. Add more stores from the store name in the header.
 
 ### Production setup
 
 `scripts/setupProduction.ts` creates the household for a real Firebase project. It uses the Firebase Admin SDK with [Application Default Credentials](https://cloud.google.com/docs/authentication/provide-credentials-adc): run `gcloud auth application-default login` and `gcloud auth application-default set-quota-project <project-id>` first. A service account key in `GOOGLE_APPLICATION_CREDENTIALS` also works. Keep it outside the repository, and delete both the file and the key (Google Cloud console → IAM & Admin → Service accounts → Keys) after setup. In a new project, the Admin SDK service account (`firebase-adminsdk-…`) may also need the **Cloud Datastore User** IAM role before it can write to Firestore.
 
 ```bash
-npm run setup:production -- --project <project-id> --member <email> --member <email> [--seed] [--household home]
+npm run setup:production -- --project <project-id> --member <email> --member <email> [--seed] [--household home] [--store "Trader Joe's"]
 ```
 
 The script:
@@ -201,7 +211,21 @@ The script:
 - Stops without changes if the household already exists, so it never overwrites data.
 - Reuses an existing account for an email and leaves its password unchanged. Otherwise it creates the account without a password.
 - Prints a one-time password-reset link for each new account so each person chooses their own password. Share each link privately; they expire and aren't saved.
+- Creates the first store, named by `--store`, with its ID made from the name (`trader-joes`).
 - With `--seed`, imports `data/catalogSeed.json` (sections and items in their saved order) in the same atomic write as the household.
 - Refuses `demo-` projects, so it can't be pointed at local data by mistake.
 
 To rehearse safely first, `npm run rehearse:production` runs the script against fresh, throwaway emulators (stop `npm run dev` first; both use the same ports). Type `demo-fearless-buyer-rehearsal` when asked. Nothing is saved when it finishes.
+
+### Moving to stores (one time)
+
+Households created before stores existed keep their sections, catalog, list, and ordering directly under the household. `scripts/migrateToStores.ts` copies them into `households/<household>/stores/trader-joes` with the same document IDs, in one atomic write, then checks the counts. It uses the same credentials as production setup, asks you to type the project ID, and stops without changes if the household already has stores.
+
+Release it in this order, with nothing waiting to sync on either phone:
+
+1. Rehearse: `npm run rehearse:migration` builds a pre-stores household from the seed catalog on throwaway emulators, then copies and deletes it. Type `demo-fearless-buyer-rehearsal` when asked.
+2. Deploy the rules: `./node_modules/.bin/firebase deploy --only firestore:rules`. The old paths become read-only, so an outdated phone's changes are rejected instead of lost silently.
+3. Copy: `npm run migrate:stores -- --project <project-id>`. The old documents stay in place.
+4. Build and deploy Hosting, then reload both phones from the update banner.
+5. Once both phones run the new version: `npm run migrate:stores -- --project <project-id> --delete-legacy`. It deletes only after checking that every old item exists in the store.
+6. Remove the `legacy` match from `firestore.rules` and deploy the rules again.
