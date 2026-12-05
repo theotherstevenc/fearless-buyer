@@ -1,9 +1,7 @@
-import { Check, Trash2 } from 'lucide-react'
-import { useState } from 'react'
-import type { FormEvent } from 'react'
+import { Check, Plus, Settings2, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 
 import { useOperation } from '../hooks/useOperation'
-import { nameSchema } from '../schemas/models'
 import type { Store } from '../schemas/models'
 import { createStore, deleteEmptyStore, renameStore } from '../services/stores'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -16,42 +14,49 @@ interface StorePickerProps {
   currentStoreId?: string
   /** Disables adding, renaming, and deleting stores (offline, connecting, or busy). Switching still works. */
   isAdminDisabled: boolean
+  isManageDisabled: boolean
+  onManage: () => void
   onSelect: (storeId: string) => void
   onClose: () => void
 }
 
 const RENAME_FORM_ID = 'store-rename-form'
+const UNTITLED_STORE_NAME = 'Untitled store'
 
 /** Switches between stores, and adds, renames, or deletes them. */
 export const StorePicker = ({
   stores,
   currentStoreId,
   isAdminDisabled,
+  isManageDisabled,
+  onManage,
   onSelect,
   onClose,
 }: StorePickerProps) => {
   const { run, isBusy, error, clearError } = useOperation()
-  const [newName, setNewName] = useState('')
-  const [nameError, setNameError] = useState('')
   const [editingId, setEditingId] = useState<string | undefined>()
+  const [pendingFocusId, setPendingFocusId] = useState<string | undefined>()
   const [deletingStore, setDeletingStore] = useState<Store | undefined>()
+  const editingRowRef = useRef<HTMLLIElement>(null)
+  const visibleEditingId = stores.find((store) => store.id === editingId)?.id
   const isDisabled = isAdminDisabled || isBusy
+  useEffect(() => {
+    if (visibleEditingId) editingRowRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [visibleEditingId])
+  useEffect(() => {
+    if (!pendingFocusId) return
+    document.getElementById(pendingFocusId)?.focus()
+    setPendingFocusId(undefined)
+  }, [pendingFocusId])
 
-  const handleAdd = async (event: FormEvent) => {
-    event.preventDefault()
-    const parsed = nameSchema.safeParse(newName)
-    if (!parsed.success) {
-      setNameError(parsed.error.issues[0].message)
-      return
-    }
-    setNameError('')
+  const handleAdd = async () => {
     let newStoreId = ''
     const isSaved = await run(async () => {
-      newStoreId = await createStore(parsed.data, stores)
+      newStoreId = await createStore(UNTITLED_STORE_NAME, stores)
     }, 'Store create failed')
     if (isSaved) {
       onSelect(newStoreId)
-      onClose()
+      setEditingId(newStoreId)
     }
   }
   const handleDelete = async () => {
@@ -60,17 +65,29 @@ export const StorePicker = ({
       setDeletingStore(undefined)
     }
   }
-  const visibleError = nameError || (deletingStore ? '' : error)
+  const visibleError = deletingStore ? '' : error
 
   return (
     <Modal
       isOpen
       title="Stores"
+      isTitleHidden
+      headerAction={
+        <button
+          type="button"
+          className="button-quiet flex items-center gap-2"
+          disabled={isDisabled}
+          onClick={() => void handleAdd()}
+        >
+          <Plus size={18} aria-hidden="true" />
+          Add store
+        </button>
+      }
       onClose={() => {
-        if (!isBusy) onClose()
+        if (!isBusy && !editingId) onClose()
       }}
     >
-      <div className={`space-y-5 ${isBusy ? 'is-saving' : ''}`} aria-busy={isBusy}>
+      <div className={`store-picker space-y-5 ${isBusy ? 'is-saving' : ''}`} aria-busy={isBusy}>
         {isAdminDisabled && (
           <p className="text-sm text-muted">Adding, renaming, and deleting stores needs a connection.</p>
         )}
@@ -79,14 +96,17 @@ export const StorePicker = ({
             const isCurrent = store.id === currentStoreId
             const isEditing = editingId === store.id
             return (
-              <li key={store.id} className="manage-row">
+              <li key={store.id} ref={isEditing ? editingRowRef : undefined} className="manage-row">
                 {isEditing ? (
                   <InlineNameInput
                     formId={RENAME_FORM_ID}
                     initialName={store.name}
                     label={`Store name for ${store.name}`}
                     onSave={(name) => run(() => renameStore(store, name), 'Store rename failed')}
-                    onClose={() => setEditingId(undefined)}
+                    onClose={(shouldRestoreFocus) => {
+                      setEditingId(undefined)
+                      if (shouldRestoreFocus) setPendingFocusId(`rename-store-${store.id}`)
+                    }}
                   />
                 ) : (
                   <button
@@ -104,6 +124,18 @@ export const StorePicker = ({
                   </button>
                 )}
                 <div className="flex shrink-0">
+                  {isCurrent && !isEditing && (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      disabled={isManageDisabled || isBusy}
+                      aria-label="Manage items & layout"
+                      title="Manage items & layout"
+                      onClick={onManage}
+                    >
+                      <Settings2 size={18} aria-hidden="true" />
+                    </button>
+                  )}
                   <RenameButton
                     id={`rename-store-${store.id}`}
                     name={store.name}
@@ -137,24 +169,6 @@ export const StorePicker = ({
             {visibleError}
           </p>
         )}
-        <form className="flex items-end gap-2" onSubmit={(event) => void handleAdd(event)}>
-          <label className="field flex-1">
-            New store
-            <input
-              required
-              maxLength={100}
-              autoComplete="off"
-              data-1p-ignore
-              value={newName}
-              readOnly={isBusy}
-              onChange={(event) => setNewName(event.target.value)}
-              aria-describedby={visibleError ? 'store-error' : undefined}
-            />
-          </label>
-          <button type="submit" className="button-primary" disabled={isDisabled}>
-            Add store
-          </button>
-        </form>
       </div>
       <ConfirmDialog
         isOpen={!!deletingStore}

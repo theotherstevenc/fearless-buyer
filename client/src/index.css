@@ -61,7 +61,7 @@
   }
   /* Keeps keyboard-focused content from scrolling beneath the condensed sticky app bar. */
   html {
-    scroll-padding-top: 8.5rem;
+    scroll-padding-top: 16rem;
   }
   body {
     @apply m-0 bg-background text-foreground font-sans antialiased;
@@ -94,7 +94,7 @@
 
 @layer components {
   .app-shell {
-    @apply mx-auto max-w-3xl px-4 pb-5 sm:px-6 sm:pb-8;
+    @apply mx-auto flex min-h-svh max-w-3xl flex-col px-4 pb-5 sm:px-6 sm:pb-8;
   }
   /*
    * Holds the header and tabs at the top of the page. Its opaque background (including the
@@ -117,11 +117,11 @@
     background: linear-gradient(var(--color-background), transparent);
   }
   .app-header {
-    @apply flex items-center justify-between gap-3 rounded-2xl bg-brand-surface text-on-brand px-5 py-5;
+    @apply grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-2xl bg-brand-surface text-on-brand px-5 py-5;
     transition: padding 150ms ease-out;
   }
   .is-condensed .app-header {
-    @apply rounded-xl py-1 pl-4 pr-2;
+    @apply rounded-xl px-4 py-3;
   }
   .app-title {
     @apply text-2xl font-bold min-[390px]:text-3xl;
@@ -129,18 +129,25 @@
   .is-condensed .app-title {
     @apply text-xl min-[390px]:text-xl;
   }
-  .app-subtitle {
-    @apply text-base opacity-80 min-[390px]:text-lg;
-  }
-  .is-condensed .app-subtitle {
-    @apply hidden;
+  .connection-status {
+    @apply rounded-lg bg-soft px-3 py-2 text-sm text-muted;
   }
   .brand-copy {
     @apply font-display;
   }
-  /* The current store; tapping it opens the store picker. Stays visible when the bar condenses. */
+  /* The title and current store share one switcher, including when the bar condenses. */
   .store-switch {
-    @apply -ml-2 flex min-h-11 max-w-full items-center gap-1 rounded-lg px-2 text-lg hover:bg-on-brand/15 min-[390px]:text-xl;
+    @apply flex min-h-11 w-full min-w-0 items-center gap-2 rounded-lg text-lg min-[390px]:text-xl;
+  }
+  .store-name {
+    @apply line-clamp-2 min-w-0 text-left;
+    overflow-wrap: anywhere;
+  }
+  .store-switch-indicator {
+    @apply flex w-8 shrink-0 self-stretch items-center justify-center rounded-md bg-on-brand/10 text-on-brand;
+  }
+  .is-condensed .store-name {
+    @apply line-clamp-1;
   }
   .is-condensed .store-switch {
     @apply text-base min-[390px]:text-base;
@@ -407,6 +414,9 @@
   .manage-row-label:not(:disabled) {
     @apply cursor-grab;
   }
+  .store-picker button:not(:disabled) {
+    @apply cursor-pointer;
+  }
   .dragging {
     @apply relative z-10 shadow-lg;
   }
@@ -415,7 +425,7 @@
     @apply cursor-grabbing;
   }
   .app-footer {
-    @apply text-center text-xs text-muted mt-10 pb-5;
+    @apply mt-auto pt-10 pb-5 text-center text-xs text-muted;
   }
 }
 

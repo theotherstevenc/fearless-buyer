@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { RefObject } from 'react'
 
 import { useOperation } from '../hooks/useOperation'
 import { groupGroceries } from '../lib/groceries'
@@ -26,9 +27,16 @@ interface StoreManagerProps {
   storeName: string
   isDisabled: boolean
   onClose: () => void
+  restoreFocusRef?: RefObject<HTMLElement | null>
 }
 
-export const StoreManager = ({ data, storeName, isDisabled, onClose }: StoreManagerProps) => {
+export const StoreManager = ({
+  data,
+  storeName,
+  isDisabled,
+  onClose,
+  restoreFocusRef,
+}: StoreManagerProps) => {
   const [editingSectionId, setEditingSectionId] = useState<string | undefined>()
   const [editingItemId, setEditingItemId] = useState<string | undefined>()
   const [movingItem, setMovingItem] = useState<CatalogItem | undefined>()
@@ -116,6 +124,7 @@ export const StoreManager = ({ data, storeName, isDisabled, onClose }: StoreMana
       hasDisplayTitle
       hasInsetScrollArea
       title={`${storeName}, your route`}
+      restoreFocusRef={restoreFocusRef}
       onClose={() => {
         // Escape cancels an inline edit instead of closing the whole dialog.
         if (!isBusy && !isEditingName) onClose()

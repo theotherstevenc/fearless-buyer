@@ -30,7 +30,7 @@ export const GroceryListTab = ({
   const selected = Object.values(data.list.items)
   const completed = selected.filter((item) => item.completed).length
   return (
-    <section aria-label="Grocery List">
+    <section aria-label="List">
       {items.length > 0 && (
         <ul className="rows item-list">
           {items.map((item) => {
@@ -59,7 +59,7 @@ export const GroceryListTab = ({
                   onClick={() => {
                     void onRemove(item.id)
                   }}
-                  aria-label={`Remove ${item.name} from Grocery List`}
+                  aria-label={`Remove ${item.name} from List`}
                 >
                   <X size={18} />
                 </button>

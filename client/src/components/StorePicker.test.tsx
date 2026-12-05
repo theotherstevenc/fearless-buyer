@@ -16,8 +16,10 @@ const stores: Store[] = [
   { id: 'trader-joes', name: "Trader Joe's", sortOrder: 0, sectionCount: 12 },
   { id: 'target', name: 'Target', sortOrder: 1, sectionCount: 0 },
 ]
+const scrollIntoView = vi.fn()
 
 beforeEach(() => {
+  Element.prototype.scrollIntoView = scrollIntoView.mockClear()
   vi.mocked(createStore).mockReset().mockResolvedValue('costco')
   vi.mocked(deleteEmptyStore).mockReset().mockResolvedValue(undefined)
   vi.mocked(renameStore).mockReset().mockResolvedValue(undefined)
@@ -26,16 +28,23 @@ beforeEach(() => {
 const renderPicker = (isAdminDisabled = false) => {
   const onSelect = vi.fn()
   const onClose = vi.fn()
-  render(
-    <StorePicker
-      stores={stores}
-      currentStoreId="trader-joes"
-      isAdminDisabled={isAdminDisabled}
-      onSelect={onSelect}
-      onClose={onClose}
-    />,
-  )
-  return { onSelect, onClose }
+  const onManage = vi.fn()
+  const props = {
+    stores,
+    currentStoreId: 'trader-joes',
+    isAdminDisabled,
+    isManageDisabled: isAdminDisabled,
+    onManage,
+    onSelect,
+    onClose,
+  }
+  const { rerender } = render(<StorePicker {...props} />)
+  return {
+    onSelect,
+    onClose,
+    onManage,
+    rerenderStores: (nextStores: Store[]) => rerender(<StorePicker {...props} stores={nextStores} />),
+  }
 }
 
 describe('StorePicker', () => {
@@ -53,15 +62,65 @@ describe('StorePicker', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
-  it('adds a store and switches to it', async () => {
+  it('keeps management with the current store without repeating its name', async () => {
     const user = userEvent.setup()
-    const { onSelect, onClose } = renderPicker()
-    await user.type(screen.getByRole('textbox', { name: 'New store' }), '  Costco ')
+    const { onManage } = renderPicker()
+    const row = screen.getByRole('button', { name: "Trader Joe's, current store" }).closest('li')
+    expect(row).not.toBeNull()
+    expect(screen.getAllByText("Trader Joe's")).toHaveLength(1)
+    if (!row) throw new Error('Current store row is missing')
+    await user.click(within(row).getByRole('button', { name: 'Manage items & layout' }))
+    expect(onManage).toHaveBeenCalledOnce()
+  })
+
+  it('creates an untitled store and edits it once the live store list arrives', async () => {
+    const user = userEvent.setup()
+    const { onSelect, onClose, rerenderStores } = renderPicker()
     await user.click(screen.getByRole('button', { name: 'Add store' }))
 
-    expect(createStore).toHaveBeenCalledExactlyOnceWith('Costco', stores)
+    expect(createStore).toHaveBeenCalledExactlyOnceWith('Untitled store', stores)
     expect(onSelect).toHaveBeenCalledExactlyOnceWith('costco')
-    expect(onClose).toHaveBeenCalledOnce()
+    expect(onClose).not.toHaveBeenCalled()
+    const newStore: Store = { id: 'costco', name: 'Untitled store', sortOrder: 2, sectionCount: 0 }
+    rerenderStores([...stores, newStore])
+    const input = screen.getByRole('textbox', { name: 'Store name for Untitled store' })
+    expect(input).toHaveFocus()
+    expect(input).toHaveValue('Untitled store')
+    expect(input).toHaveProperty('selectionStart', 0)
+    expect(input).toHaveProperty('selectionEnd', 'Untitled store'.length)
+    expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' })
+
+    await user.keyboard('Costco{Enter}')
+    expect(renameStore).toHaveBeenCalledExactlyOnceWith(newStore, 'Costco')
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Rename Untitled store' })).toHaveFocus()
+  })
+
+  it('keeps the picker open and reports a failed store creation', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(createStore).mockRejectedValueOnce(new Error('Could not create store. Please try again.'))
+    const user = userEvent.setup()
+    const { onSelect, onClose } = renderPicker()
+    await user.click(screen.getByRole('button', { name: 'Add store' }))
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not create store. Please try again.')
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Add store' })).toBeEnabled()
+    log.mockRestore()
+  })
+
+  it('cancels editing with Escape without closing the picker or saving a rename', async () => {
+    const user = userEvent.setup()
+    const { onClose } = renderPicker()
+    await user.click(screen.getByRole('button', { name: 'Rename Target' }))
+    await user.keyboard('{Escape}')
+
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Rename Target' })).toHaveFocus()
+    expect(renameStore).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('renames a store inline', async () => {
@@ -103,6 +162,7 @@ describe('StorePicker', () => {
     expect(screen.getByRole('button', { name: 'Add store' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Rename Target' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Delete Target' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Manage items & layout' })).toBeDisabled()
 
     await user.click(screen.getByRole('button', { name: 'Shop at Target' }))
     expect(onSelect).toHaveBeenCalledExactlyOnceWith('target')

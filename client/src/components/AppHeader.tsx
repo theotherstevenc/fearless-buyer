@@ -1,64 +1,54 @@
-import { ChevronDown, Plus, Settings2 } from 'lucide-react'
+import { Plus, Store } from 'lucide-react'
+import type { Ref } from 'react'
 
 interface AppHeaderProps {
   isOnline: boolean
-  connectionMessage: string
   storeName?: string
   isAddDisabled: boolean
-  isManageDisabled: boolean
+  storeSwitchRef: Ref<HTMLButtonElement>
   onAdd: () => void
-  onManage: () => void
   onSwitchStore: () => void
 }
 
 /**
  * The title bar: app name (or the offline state), the current store (tap to switch), and the
- * Add item and Manage store buttons.
+ * Add item shortcut.
  */
 export const AppHeader = ({
   isOnline,
-  connectionMessage,
   storeName,
   isAddDisabled,
-  isManageDisabled,
+  storeSwitchRef,
   onAdd,
-  onManage,
   onSwitchStore,
 }: AppHeaderProps) => (
   <header className="app-header">
-    <div className="brand-copy min-w-0">
-      <h1 className="app-title">{isOnline ? 'Fearless Buyer' : 'Offline Buyer'}</h1>
+    <h1 className="min-w-0" aria-label={isOnline ? 'Fearless Buyer' : 'Offline Buyer'}>
       <button
+        ref={storeSwitchRef}
         type="button"
         className="store-switch"
         aria-haspopup="dialog"
         aria-label={storeName ? `Switch store. Current store: ${storeName}` : 'Choose a store'}
         onClick={onSwitchStore}
       >
-        <span className="truncate">{storeName ?? 'Choose a store'}</span>
-        <ChevronDown size={20} className="shrink-0" aria-hidden="true" />
+        <span className="store-switch-indicator" aria-hidden="true">
+          <Store size={20} />
+        </span>
+        <span className="brand-copy min-w-0 flex-1 text-left">
+          <span className="app-title block">{isOnline ? 'Fearless Buyer' : 'Offline Buyer'}</span>
+          <span className="store-name">{storeName ?? 'Choose a store'}</span>
+        </span>
       </button>
-      {connectionMessage && <p className="app-subtitle">{connectionMessage}</p>}
-    </div>
-    <div className="flex shrink-0 gap-1">
-      <button
-        className="header-button"
-        disabled={isAddDisabled}
-        onClick={onAdd}
-        aria-label="Add item"
-        title="Add item"
-      >
-        <Plus size={22} />
-      </button>
-      <button
-        className="header-button"
-        disabled={isManageDisabled}
-        onClick={onManage}
-        aria-label="Manage store and catalog"
-        title="Manage store and catalog"
-      >
-        <Settings2 size={21} />
-      </button>
-    </div>
+    </h1>
+    <button
+      className="header-button"
+      disabled={isAddDisabled}
+      onClick={onAdd}
+      aria-label="Add item"
+      title="Add item"
+    >
+      <Plus size={22} />
+    </button>
   </header>
 )

@@ -1,7 +1,7 @@
 import * as Tabs from '@radix-ui/react-tabs'
 import { FirebaseError } from 'firebase/app'
 import { LogOut } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { AppHeader } from './components/AppHeader'
 import { CatalogTab } from './components/CatalogTab'
@@ -14,6 +14,7 @@ import { StorePicker } from './components/StorePicker'
 import { useAuth } from './context/useAuth'
 import { useConnectivity } from './hooks/useConnectivity'
 import { useCurrentStore } from './hooks/useCurrentStore'
+import { useDelayedVisibility } from './hooks/useDelayedVisibility'
 import { useIsScrolledDown } from './hooks/useIsScrolledDown'
 import { useOperation } from './hooks/useOperation'
 import { useStoreData } from './hooks/useStoreData'
@@ -27,6 +28,8 @@ type ListAction = Parameters<typeof updateSelection>[3]
 
 // Keep in sync with the .row-exiting animation in index.css.
 const CATALOG_EXIT_DURATION_MS = 450
+const CONNECTION_NOTICE_DELAY_MS = 1000
+const LOADING_NOTICE_DELAY_MS = 500
 
 const getExitDurationMs = (): number =>
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : CATALOG_EXIT_DURATION_MS
@@ -50,7 +53,8 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
   const [notice, setNotice] = useState('')
   const [exitingItems, setExitingItems] = useState<CatalogItem[]>([])
   const [isAddingItem, setIsAddingItem] = useState(false)
-  const [isManaging, setIsManaging] = useState(false)
+  const [managementSource, setManagementSource] = useState<'catalog' | 'picker' | null>(null)
+  const storeSwitchRef = useRef<HTMLButtonElement>(null)
   const [isLogoutOpen, setIsLogoutOpen] = useState(false)
   const [isPickingStore, setIsPickingStore] = useState(false)
 
@@ -60,6 +64,11 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
   const isFromCache = stores.isFromCache || storeData.isFromCache
   const loadError = stores.error || storeData.error
   const isLoading = stores.isLoading || storeData.isLoading || (!!store && !data && !loadError)
+  const isConnecting = isOnline && isFromCache && !loadError
+  // New store listeners briefly report cached data even with a healthy connection.
+  const isConnectionSlow = useDelayedVisibility(isConnecting, CONNECTION_NOTICE_DELAY_MS)
+  const isLoadingSlow = useDelayedVisibility(isLoading && !loadError, LOADING_NOTICE_DELAY_MS)
+
   const retry = () => {
     stores.retry()
     storeData.retry()
@@ -119,7 +128,7 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
   const count = data ? Object.keys(data.list.items).length : 0
   const connectionMessage = !isOnline
     ? 'List changes will sync when you reconnect.'
-    : isFromCache
+    : isConnecting && isConnectionSlow
       ? 'Connecting - showing saved data.'
       : ''
   return (
@@ -129,20 +138,23 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
         <div className={`app-bar ${isScrolledDown ? 'is-condensed' : ''}`}>
           <AppHeader
             isOnline={isOnline}
-            connectionMessage={connectionMessage}
             storeName={store?.name}
             isAddDisabled={isStoreDisabled || !data || data.sections.length === 0}
-            isManageDisabled={isStoreDisabled || !data}
+            storeSwitchRef={storeSwitchRef}
             onAdd={() => setIsAddingItem(true)}
-            onManage={() => setIsManaging(true)}
             onSwitchStore={() => {
               if (stores.stores) setIsPickingStore(true)
             }}
           />
+          {connectionMessage && (
+            <p className="connection-status" aria-hidden="true">
+              {connectionMessage}
+            </p>
+          )}
           {data && (
             <Tabs.List className="tabs" aria-label="Shopping views">
               <Tabs.Trigger className="tab-button" value="list">
-                Grocery List <span className="tab-count">{count}</span>
+                List <span className="tab-count">{count}</span>
               </Tabs.Trigger>
               <Tabs.Trigger className="tab-button" value="catalog">
                 Catalog
@@ -150,7 +162,7 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
             </Tabs.List>
           )}
         </div>
-        {/* The header shows connection state visually; this announces changes to screen readers. */}
+        {/* The status strip is visual; this announces changes to screen readers. */}
         <div className="sr-only" role="status" aria-live="polite">
           {connectionMessage}
         </div>
@@ -173,7 +185,7 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
             Shopping still works.
           </p>
         )}
-        {isLoading && !loadError && (
+        {isLoadingSlow && (
           <p role="status" className="empty-state">
             Loading your items...
           </p>
@@ -205,18 +217,19 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
                 isBusy={isBusy}
                 exitingItems={exitingItems}
                 onSelect={handleSelect}
-                onManage={() => setIsManaging(true)}
+                onManage={() => setManagementSource('catalog')}
               />
             </Tabs.Content>
           </>
         )}
         {data && isAddingItem && <ItemEditor data={data} onClose={() => setIsAddingItem(false)} />}
-        {data && store && isManaging && (
+        {data && store && managementSource && (
           <StoreManager
             data={data}
             storeName={store.name}
             isDisabled={isStoreDisabled}
-            onClose={() => setIsManaging(false)}
+            onClose={() => setManagementSource(null)}
+            restoreFocusRef={managementSource === 'picker' ? storeSwitchRef : undefined}
           />
         )}
         {stores.stores && isPickingStore && (
@@ -224,6 +237,11 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
             stores={stores.stores}
             currentStoreId={store?.id}
             isAdminDisabled={disabled}
+            isManageDisabled={isStoreDisabled || !data}
+            onManage={() => {
+              setIsPickingStore(false)
+              setManagementSource('picker')
+            }}
             onSelect={handleSelectStore}
             onClose={() => setIsPickingStore(false)}
           />

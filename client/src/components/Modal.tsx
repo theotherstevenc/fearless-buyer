@@ -1,29 +1,33 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { useId, useRef } from 'react'
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 
 interface ModalProps {
   title: string
   description?: string
+  headerAction?: ReactNode
   isTitleHidden?: boolean
   hasDisplayTitle?: boolean
   hasCloseButton?: boolean
   hasInsetScrollArea?: boolean
   isOpen: boolean
   onClose: () => void
+  restoreFocusRef?: RefObject<HTMLElement | null>
   children: ReactNode
 }
 
 export const Modal = ({
   title,
   description,
+  headerAction,
   isTitleHidden = false,
   hasDisplayTitle = false,
   hasCloseButton = true,
   hasInsetScrollArea = false,
   isOpen,
   onClose,
+  restoreFocusRef,
   children,
 }: ModalProps) => {
   const descriptionId = useId()
@@ -46,11 +50,14 @@ export const Modal = ({
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
-            returnFocusRef.current?.focus()
+            const target = restoreFocusRef?.current ?? returnFocusRef.current
+            target?.focus()
           }}
         >
-          {!isTitleHidden || hasCloseButton ? (
-            <div className={`modal-header ${isTitleHidden ? 'justify-end' : 'justify-between'}`}>
+          {!isTitleHidden || hasCloseButton || headerAction ? (
+            <div
+              className={`modal-header ${isTitleHidden && !headerAction ? 'justify-end' : 'justify-between'}`}
+            >
               <Dialog.Title
                 className={
                   isTitleHidden
@@ -62,6 +69,7 @@ export const Modal = ({
               >
                 {title}
               </Dialog.Title>
+              {headerAction}
               {hasCloseButton && (
                 <Dialog.Close className="icon-button" aria-label="Close dialog">
                   <X size={20} />

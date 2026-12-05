@@ -51,7 +51,7 @@ export const CatalogTab = ({ data, isBusy, exitingItems, onSelect, onManage }: C
                     onClick={(event) => {
                       void handleSelect(item, event.currentTarget)
                     }}
-                    aria-label={`Add ${item.name} to Grocery List`}
+                    aria-label={`Add ${item.name} to List`}
                   >
                     <span className="add-circle">
                       <Plus size={18} aria-hidden="true" />
