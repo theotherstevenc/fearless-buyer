@@ -7,7 +7,7 @@ import {
   serverTimestamp,
   updateDoc,
 } from 'firebase/firestore'
-import type { Transaction } from 'firebase/firestore'
+import type { CollectionReference, DocumentReference, Transaction } from 'firebase/firestore'
 
 import { changeSelection, EMPTY_LIST, StaleRevisionError } from '../lib/groceries'
 import { db, householdId } from '../lib/firebase'
@@ -18,14 +18,32 @@ import {
   orderingSchema,
   sectionSchema,
   selectionSchema,
+  storeSchema,
 } from '../schemas/models'
 import type { ActiveList, CatalogItem, Section } from '../schemas/models'
 
 export const householdRef = doc(db, 'households', householdId)
-export const sectionsRef = collection(householdRef, 'sections')
-export const catalogRef = collection(householdRef, 'catalog')
-export const listRef = doc(householdRef, 'shoppingLists', 'active')
-export const orderRef = doc(householdRef, 'metadata', 'ordering')
+export const storesRef = collection(householdRef, 'stores')
+
+export interface StoreRefs {
+  storeRef: DocumentReference
+  sectionsRef: CollectionReference
+  catalogRef: CollectionReference
+  listRef: DocumentReference
+  orderRef: DocumentReference
+}
+
+/** Everything a store owns lives under `households/{householdId}/stores/{storeId}`. */
+export const getStoreRefs = (storeId: string): StoreRefs => {
+  const storeRef = doc(storesRef, storeId)
+  return {
+    storeRef,
+    sectionsRef: collection(storeRef, 'sections'),
+    catalogRef: collection(storeRef, 'catalog'),
+    listRef: doc(storeRef, 'shoppingLists', 'active'),
+    orderRef: doc(storeRef, 'metadata', 'ordering'),
+  }
+}
 
 type ListAction = Parameters<typeof changeSelection>[2]
 
@@ -33,6 +51,7 @@ type ListAction = Parameters<typeof changeSelection>[2]
 // syncs it in the background, including while offline. Only the one item's entry is written, and
 // the security rules still validate it on the server; if they reject it, Firestore rolls it back.
 export const updateSelection = async (
+  storeId: string,
   list: ActiveList,
   itemId: string,
   action: ListAction,
@@ -40,7 +59,7 @@ export const updateSelection = async (
   if (action.type === 'quantity') selectionSchema.shape.quantity.parse(action.quantity)
   const updated = changeSelection(list, itemId, action)
   await updateDoc(
-    listRef,
+    getStoreRefs(storeId).listRef,
     new FieldPath('items', itemId),
     updated.items[itemId] ?? deleteField(),
     'changedItemId',
@@ -48,7 +67,8 @@ export const updateSelection = async (
   )
 }
 
-export const resetList = async (): Promise<void> => {
+export const resetList = async (storeId: string): Promise<void> => {
+  const { listRef } = getStoreRefs(storeId)
   await runTransaction(db, async (transaction) => {
     await transaction.get(listRef)
     transaction.set(listRef, EMPTY_LIST)
@@ -58,7 +78,11 @@ export const resetList = async (): Promise<void> => {
 // Every store-layout write must go through this check and then save `revision + 1` in the same
 // transaction. The security rules only require the revision to rise by one; they don't require
 // layout writes to bump it, so this convention is what stops silent overwrites (see ADR 003).
-const checkRevision = async (transaction: Transaction, expectedRevision: number): Promise<number> => {
+const checkRevision = async (
+  transaction: Transaction,
+  orderRef: DocumentReference,
+  expectedRevision: number,
+): Promise<number> => {
   const order = await transaction.get(orderRef)
   const revision = order.exists() ? orderingSchema.parse(order.data()).revision : 0
   if (revision !== expectedRevision) throw new StaleRevisionError()
@@ -66,38 +90,51 @@ const checkRevision = async (transaction: Transaction, expectedRevision: number)
 }
 
 export const saveSection = async (
+  storeId: string,
   name: string,
   sections: Section[],
   expectedRevision: number,
   existing?: Section,
 ): Promise<string> => {
   const cleanName = nameSchema.parse(name)
+  const { storeRef, sectionsRef, orderRef } = getStoreRefs(storeId)
   const ref = existing ? doc(sectionsRef, existing.id) : doc(sectionsRef)
   await runTransaction(db, async (transaction) => {
-    const revision = await checkRevision(transaction, expectedRevision)
+    const revision = await checkRevision(transaction, orderRef, expectedRevision)
     const current = existing ? await transaction.get(ref) : null
     if (existing && !current?.exists()) throw new Error('This section no longer exists.')
+    // A new section also bumps the store's section count, which the rules check on store deletion.
+    const store = existing ? null : await transaction.get(storeRef)
+    if (store && !store.exists()) throw new Error('This store no longer exists.')
     const stored = current?.exists() ? sectionSchema.parse(current.data()) : null
     const sortOrder = stored?.sortOrder ?? Math.max(-1, ...sections.map((section) => section.sortOrder)) + 1
     transaction.set(ref, {
       ...sectionSchema.parse({ name: cleanName, sortOrder, itemCount: stored?.itemCount ?? 0 }),
       updatedAt: serverTimestamp(),
     })
+    if (store) {
+      transaction.update(storeRef, {
+        sectionCount: storeSchema.parse(store.data()).sectionCount + 1,
+        lastSectionId: ref.id,
+      })
+    }
     transaction.set(orderRef, { revision: revision + 1 })
   })
   return ref.id
 }
 
 export const saveCatalogItem = async (
+  storeId: string,
   name: string,
   sectionId: string,
   catalog: CatalogItem[],
   expectedRevision: number,
   existing?: CatalogItem,
 ): Promise<string> => {
+  const { sectionsRef, catalogRef, orderRef } = getStoreRefs(storeId)
   const ref = existing ? doc(catalogRef, existing.id) : doc(catalogRef)
   await runTransaction(db, async (transaction) => {
-    const revision = await checkRevision(transaction, expectedRevision)
+    const revision = await checkRevision(transaction, orderRef, expectedRevision)
     const current = existing ? await transaction.get(ref) : null
     if (existing && !current?.exists()) throw new Error('This item no longer exists.')
     const stored = current?.exists() ? catalogItemSchema.parse(current.data()) : null
@@ -132,12 +169,14 @@ export const saveCatalogItem = async (
 }
 
 export const reorder = async (
+  storeId: string,
   kind: 'sections' | 'catalog',
   orderedIds: string[],
   expectedRevision: number,
 ): Promise<void> => {
+  const { sectionsRef, catalogRef, orderRef } = getStoreRefs(storeId)
   await runTransaction(db, async (transaction) => {
-    const revision = await checkRevision(transaction, expectedRevision)
+    const revision = await checkRevision(transaction, orderRef, expectedRevision)
     const refs = orderedIds.map((id) => doc(kind === 'sections' ? sectionsRef : catalogRef, id))
     const rows = await Promise.all(refs.map((ref) => transaction.get(ref)))
     if (rows.some((row) => !row.exists()))
@@ -147,26 +186,42 @@ export const reorder = async (
   })
 }
 
-export const removeEmptySection = async (section: Section, expectedRevision: number): Promise<void> => {
+export const removeEmptySection = async (
+  storeId: string,
+  section: Section,
+  expectedRevision: number,
+): Promise<void> => {
+  const { storeRef, sectionsRef, orderRef } = getStoreRefs(storeId)
   await runTransaction(db, async (transaction) => {
-    const revision = await checkRevision(transaction, expectedRevision)
+    const revision = await checkRevision(transaction, orderRef, expectedRevision)
     const current = await transaction.get(doc(sectionsRef, section.id))
     if (!current.exists()) throw new Error('This section was already removed.')
     if (sectionSchema.parse(current.data()).itemCount !== 0) {
       throw new Error('Move the items in this section to another section before removing it.')
     }
+    const store = await transaction.get(storeRef)
+    if (!store.exists()) throw new Error('This store no longer exists.')
+    const storedStore = storeSchema.parse(store.data())
+    if (storedStore.sectionCount === 0)
+      throw new Error('The store section count is inconsistent. Please retry.')
     transaction.delete(current.ref)
+    transaction.update(storeRef, { sectionCount: storedStore.sectionCount - 1, lastSectionId: section.id })
     transaction.set(orderRef, { revision: revision + 1 })
   })
 }
 
-export const deleteCatalogItem = async (itemId: string, expectedRevision: number): Promise<void> => {
+export const deleteCatalogItem = async (
+  storeId: string,
+  itemId: string,
+  expectedRevision: number,
+): Promise<void> => {
+  const { sectionsRef, catalogRef, listRef, orderRef } = getStoreRefs(storeId)
   await runTransaction(db, async (transaction) => {
-    const revision = await checkRevision(transaction, expectedRevision)
+    const revision = await checkRevision(transaction, orderRef, expectedRevision)
     const current = await transaction.get(doc(catalogRef, itemId))
     const list = await transaction.get(listRef)
     if (!current.exists()) throw new Error('This item was already deleted.')
-    if (!list.exists()) throw new Error('Household setup is incomplete. Create the active list first.')
+    if (!list.exists()) throw new Error('Store setup is incomplete. Create the active list first.')
     const item = catalogItemSchema.parse(current.data())
     const section = await transaction.get(doc(sectionsRef, item.sectionId))
     if (!section.exists()) throw new Error("This item's store section no longer exists.")

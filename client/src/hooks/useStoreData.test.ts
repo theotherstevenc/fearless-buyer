@@ -2,17 +2,18 @@ import { act, renderHook } from '@testing-library/react'
 import { onSnapshot } from 'firebase/firestore'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useHousehold } from './useHousehold'
+import { useStoreData } from './useStoreData'
 
 type Listener = (snapshot: unknown) => void
 
 vi.mock('firebase/firestore', () => ({ onSnapshot: vi.fn() }))
 vi.mock('../services/groceries', () => ({
-  householdRef: 'household',
-  sectionsRef: 'sections',
-  catalogRef: 'catalog',
-  listRef: 'list',
-  orderRef: 'order',
+  getStoreRefs: () => ({
+    sectionsRef: 'sections',
+    catalogRef: 'catalog',
+    listRef: 'list',
+    orderRef: 'order',
+  }),
 }))
 
 const listeners = new Map<string, Listener>()
@@ -25,9 +26,8 @@ const querySnapshot = (rows: Record<string, unknown>, path: string) => ({
   metadata,
 })
 
-const emitValidHousehold = () =>
+const emitValidStore = () =>
   act(() => {
-    listeners.get('household')?.(docSnapshot({ memberUids: ['buyer-one', 'buyer-two', 'buyer-three'] }))
     listeners.get('sections')?.(
       querySnapshot({ produce: { name: 'Produce', sortOrder: 0, itemCount: 1 } }, 'sections'),
     )
@@ -55,15 +55,15 @@ beforeEach(() => {
   }) as unknown as typeof onSnapshot)
 })
 
-describe('useHousehold', () => {
+describe('useStoreData', () => {
   it('waits for every required snapshot before publishing data', () => {
-    const { result } = renderHook(() => useHousehold('buyer-one'))
+    const { result } = renderHook(() => useStoreData('trader-joes'))
     expect(result.current.isLoading).toBe(true)
 
-    act(() => listeners.get('household')?.(docSnapshot({ memberUids: ['buyer-one'] })))
+    act(() => listeners.get('list')?.(docSnapshot({ items: {} })))
     expect(result.current.data).toBeNull()
 
-    emitValidHousehold()
+    emitValidStore()
     expect(result.current).toMatchObject({
       isLoading: false,
       isFromCache: false,
@@ -76,10 +76,10 @@ describe('useHousehold', () => {
     expect(result.current.data?.revision).toBe(3)
   })
 
-  it('skips an invalid catalog row and keeps the rest of the household', () => {
+  it('skips an invalid catalog row and keeps the rest of the store', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { result } = renderHook(() => useHousehold('buyer-one'))
-    emitValidHousehold()
+    const { result } = renderHook(() => useStoreData('trader-joes'))
+    emitValidStore()
 
     act(() =>
       listeners.get('catalog')?.(
@@ -100,25 +100,22 @@ describe('useHousehold', () => {
     log.mockRestore()
   })
 
-  it('fails when the user is not a household member', () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { result } = renderHook(() => useHousehold('outsider'))
-    emitValidHousehold()
+  it('does not subscribe without a store', () => {
+    const { result } = renderHook(() => useStoreData(null))
 
-    expect(result.current.data).toBeNull()
-    expect(result.current.error).toBe('Your account is not a household member.')
-    log.mockRestore()
+    expect(onSnapshot).not.toHaveBeenCalled()
+    expect(result.current).toMatchObject({ data: null, isLoading: false, error: null })
   })
 
   it('resubscribes on retry after a subscription error', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { result } = renderHook(() => useHousehold('buyer-one'))
-    act(() => errorListeners.get('list')?.(new Error('Household setup is incomplete.')))
-    expect(result.current.error).toBe('Household setup is incomplete.')
+    const { result } = renderHook(() => useStoreData('trader-joes'))
+    act(() => errorListeners.get('list')?.(new Error('Store setup is incomplete.')))
+    expect(result.current.error).toBe('Store setup is incomplete.')
 
     act(() => result.current.retry())
     expect(result.current).toMatchObject({ isLoading: true, error: null })
-    emitValidHousehold()
+    emitValidStore()
     expect(result.current.data).not.toBeNull()
     log.mockRestore()
   })

@@ -3,6 +3,7 @@ import { clearIndexedDbPersistence, terminate, waitForPendingWrites } from 'fire
 
 import { auth, db } from '../lib/firebase'
 import { reportError } from '../lib/reportError'
+import { clearSelectedStoreId } from '../lib/storeSelection'
 
 const PENDING_WRITES_TIMEOUT_MS = 5000
 
@@ -22,6 +23,7 @@ export const signOutOfDevice = async (isOnline: boolean): Promise<void> => {
   const isSynced = isOnline && (await syncsWithin(PENDING_WRITES_TIMEOUT_MS))
   await signOut(auth)
   if (!isSynced) return
+  clearSelectedStoreId()
   try {
     await terminate(db)
     await clearIndexedDbPersistence(db)

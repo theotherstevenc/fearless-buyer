@@ -42,7 +42,7 @@ describe('GroceryListTab', () => {
     const checks = screen.getAllByRole('checkbox')
     expect(checks[0]).toHaveAccessibleName('Lemons in cart')
     expect(checks[0]).toHaveAttribute('aria-checked', 'true')
-    await user.click(screen.getByRole('button', { name: 'Remove Lemons from Grocery List' }))
+    await user.click(screen.getByRole('button', { name: 'Remove Lemons from List' }))
     expect(callbacks.onRemove).toHaveBeenCalledWith('lemons')
   })
   it('requires reset confirmation and respects cancel', async () => {

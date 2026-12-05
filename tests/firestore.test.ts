@@ -27,8 +27,12 @@ let env: RulesTestEnvironment
 let one: Firestore
 let two: Firestore
 let services: typeof import('../client/src/services/groceries')
+let storeServices: typeof import('../client/src/services/stores')
 let errorLog: typeof import('../client/src/services/errorLog')
-const path = 'households/home'
+const householdPath = 'households/home'
+const storeId = 'trader-joes'
+const path = `${householdPath}/stores/${storeId}`
+const otherPath = `${householdPath}/stores/target`
 
 // rules-unit-testing returns the compat Firestore type. Modular SDK functions
 // unwrap compat instances at runtime, so only the static type needs adapting.
@@ -44,6 +48,7 @@ beforeAll(async () => {
   one = asModular(env.authenticatedContext('buyer-one').firestore())
   two = asModular(env.authenticatedContext('buyer-two').firestore())
   services = await import('../client/src/services/groceries')
+  storeServices = await import('../client/src/services/stores')
   errorLog = await import('../client/src/services/errorLog')
 })
 
@@ -52,13 +57,18 @@ beforeEach(async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore()
     const batch = writeBatch(db)
-    batch.set(doc(db, path), { memberUids: ['buyer-one', 'buyer-two'] })
+    batch.set(doc(db, householdPath), { memberUids: ['buyer-one', 'buyer-two'] })
+    batch.set(doc(db, path), { name: "Trader Joe's", sortOrder: 0, sectionCount: 2 })
     batch.set(doc(db, `${path}/sections/produce`), { name: 'Produce', sortOrder: 0, itemCount: 2 })
     batch.set(doc(db, `${path}/sections/frozen`), { name: 'Frozen', sortOrder: 1, itemCount: 0 })
     batch.set(doc(db, `${path}/catalog/lemons`), { name: 'Lemons', sectionId: 'produce', sortOrder: 0 })
     batch.set(doc(db, `${path}/catalog/apples`), { name: 'Apples', sectionId: 'produce', sortOrder: 1 })
     batch.set(doc(db, `${path}/shoppingLists/active`), { items: {} })
     batch.set(doc(db, `${path}/metadata/ordering`), { revision: 0 })
+    batch.set(doc(db, otherPath), { name: 'Target', sortOrder: 1, sectionCount: 1 })
+    batch.set(doc(db, `${otherPath}/sections/home`), { name: 'Home', sortOrder: 0, itemCount: 0 })
+    batch.set(doc(db, `${otherPath}/shoppingLists/active`), { items: {} })
+    batch.set(doc(db, `${otherPath}/metadata/ordering`), { revision: 0 })
     await batch.commit()
   })
 })
@@ -75,26 +85,28 @@ describe('household access', () => {
       env.unauthenticatedContext().firestore(),
       env.authenticatedContext('outsider').firestore(),
     ]) {
-      await assertFails(getDoc(doc(db, path)))
+      await assertFails(getDoc(doc(db, householdPath)))
+      await assertFails(getDocs(collection(db, `${householdPath}/stores`)))
       await assertFails(getDocs(collection(db, `${path}/catalog`)))
       await assertFails(setDoc(doc(db, `${path}/shoppingLists/active`), { items: {} }))
     }
   })
   it('denies membership changes, uncoordinated catalog deletion, and unrecognized paths', async () => {
-    await assertFails(updateDoc(doc(one, path), { memberUids: ['buyer-one', 'outsider'] }))
+    await assertFails(updateDoc(doc(one, householdPath), { memberUids: ['buyer-one', 'outsider'] }))
     await assertFails(deleteDoc(doc(one, `${path}/catalog/lemons`)))
     await assertFails(setDoc(doc(one, `${path}/other/doc`), { value: 1 }))
+    await assertFails(setDoc(doc(one, `${householdPath}/other/doc`), { value: 1 }))
   })
 })
 
 describe('active-list validation', () => {
   it('accepts the service list writes for selecting, checking off and removing', async () => {
     const list = doc(one, `${path}/shoppingLists/active`)
-    await services.updateSelection(EMPTY_LIST, 'lemons', { type: 'select' })
+    await services.updateSelection(storeId, EMPTY_LIST, 'lemons', { type: 'select' })
     const selected = { items: { lemons: { quantity: 1, completed: false } } }
-    await services.updateSelection(selected, 'lemons', { type: 'complete', completed: true })
+    await services.updateSelection(storeId, selected, 'lemons', { type: 'complete', completed: true })
     expect((await getDoc(list)).data()?.items).toEqual({ lemons: { quantity: 1, completed: true } })
-    await services.updateSelection(selected, 'lemons', { type: 'remove' })
+    await services.updateSelection(storeId, selected, 'lemons', { type: 'remove' })
     expect((await getDoc(list)).data()?.items).toEqual({})
   })
   it('accepts selection, quantity, completion, removal and an atomic empty reset', async () => {
@@ -146,7 +158,7 @@ describe('active-list validation', () => {
 
 describe('catalog and section integrity', () => {
   it('deletes an unselected grocery through the actual service and preserves unrelated data', async () => {
-    await services.deleteCatalogItem('lemons', 0)
+    await services.deleteCatalogItem(storeId, 'lemons', 0)
 
     expect((await getDoc(doc(one, `${path}/catalog/lemons`))).exists()).toBe(false)
     expect((await getDoc(doc(one, `${path}/catalog/apples`))).exists()).toBe(true)
@@ -155,11 +167,11 @@ describe('catalog and section integrity', () => {
     expect((await getDoc(doc(one, `${path}/shoppingLists/active`))).data()?.items).toEqual({})
   })
   it("atomically removes a selected grocery and preserves the other member's list edit", async () => {
-    await services.updateSelection(EMPTY_LIST, 'lemons', { type: 'select' })
-    await services.updateSelection(EMPTY_LIST, 'apples', { type: 'select' })
+    await services.updateSelection(storeId, EMPTY_LIST, 'lemons', { type: 'select' })
+    await services.updateSelection(storeId, EMPTY_LIST, 'apples', { type: 'select' })
     const list = doc(two, `${path}/shoppingLists/active`)
     await Promise.all([
-      services.deleteCatalogItem('lemons', 0),
+      services.deleteCatalogItem(storeId, 'lemons', 0),
       runTransaction(two, async (transaction) => {
         await transaction.get(list)
         transaction.update(list, 'items.apples.completed', true, 'changedItemId', 'apples')
@@ -172,8 +184,8 @@ describe('catalog and section integrity', () => {
   })
   it('serializes deletion against selection without leaving an orphaned list entry', async () => {
     const results = await Promise.allSettled([
-      services.deleteCatalogItem('lemons', 0),
-      services.updateSelection(EMPTY_LIST, 'lemons', { type: 'select' }),
+      services.deleteCatalogItem(storeId, 'lemons', 0),
+      services.updateSelection(storeId, EMPTY_LIST, 'lemons', { type: 'select' }),
     ])
 
     expect(results[0].status).toBe('fulfilled')
@@ -183,14 +195,14 @@ describe('catalog and section integrity', () => {
   })
   it('rejects a stale deletion without altering the catalog or section count', async () => {
     await updateDoc(doc(two, `${path}/metadata/ordering`), { revision: 1 })
-    await expect(services.deleteCatalogItem('lemons', 0)).rejects.toBeInstanceOf(StaleRevisionError)
+    await expect(services.deleteCatalogItem(storeId, 'lemons', 0)).rejects.toBeInstanceOf(StaleRevisionError)
 
     expect((await getDoc(doc(one, `${path}/catalog/lemons`))).exists()).toBe(true)
     expect((await getDoc(doc(one, `${path}/sections/produce`))).data()?.itemCount).toBe(2)
   })
   it('rejects a stale reorder without changing the saved order', async () => {
     await updateDoc(doc(two, `${path}/metadata/ordering`), { revision: 1 })
-    await expect(services.reorder('catalog', ['apples', 'lemons'], 0)).rejects.toBeInstanceOf(
+    await expect(services.reorder(storeId, 'catalog', ['apples', 'lemons'], 0)).rejects.toBeInstanceOf(
       StaleRevisionError,
     )
 
@@ -198,7 +210,7 @@ describe('catalog and section integrity', () => {
     expect((await getDoc(doc(one, `${path}/metadata/ordering`))).data()?.revision).toBe(1)
   })
   it('denies deletion that leaves a selected item orphaned', async () => {
-    await services.updateSelection(EMPTY_LIST, 'lemons', { type: 'select' })
+    await services.updateSelection(storeId, EMPTY_LIST, 'lemons', { type: 'select' })
     const batch = writeBatch(one)
     batch.delete(doc(one, `${path}/catalog/lemons`))
     batch.update(doc(one, `${path}/sections/produce`), { itemCount: 1, lastItemId: 'lemons' })
@@ -222,8 +234,14 @@ describe('catalog and section integrity', () => {
     batch.set(doc(one, `${path}/catalog/pears`), { name: 'Pears', sectionId: 'produce', sortOrder: 2 })
     batch.update(doc(one, `${path}/sections/produce`), { itemCount: 3, lastItemId: 'pears' })
     await assertSucceeds(batch.commit())
-    await assertFails(deleteDoc(doc(one, `${path}/sections/produce`)))
-    await assertSucceeds(deleteDoc(doc(one, `${path}/sections/frozen`)))
+    const deleteSection = (sectionId: string) => {
+      const removal = writeBatch(one)
+      removal.delete(doc(one, `${path}/sections/${sectionId}`))
+      removal.update(doc(one, path), { sectionCount: 1, lastSectionId: sectionId })
+      return removal.commit()
+    }
+    await assertFails(deleteSection('produce'))
+    await assertSucceeds(deleteSection('frozen'))
   })
   it('moves products between sections while updating both counts', async () => {
     const batch = writeBatch(one)
@@ -240,6 +258,90 @@ describe('catalog and section integrity', () => {
     await assertFails(updateDoc(doc(one, `${path}/sections/produce`), { itemCount: 0, lastItemId: 'lemons' }))
     await assertFails(updateDoc(doc(one, `${path}/catalog/lemons`), { name: '   ' }))
     await assertFails(updateDoc(doc(one, `${path}/catalog/lemons`), { sortOrder: -1 }))
+  })
+})
+
+describe('stores', () => {
+  it('creates, renames, and deletes an empty store through the services', async () => {
+    const id = await storeServices.createStore('Costco', [])
+    const created = `${householdPath}/stores/${id}`
+    expect((await getDoc(doc(one, created))).data()).toMatchObject({ name: 'Costco', sectionCount: 0 })
+    expect((await getDoc(doc(one, `${created}/shoppingLists/active`))).data()).toEqual({ items: {} })
+    expect((await getDoc(doc(one, `${created}/metadata/ordering`))).data()).toEqual({ revision: 0 })
+
+    const store = { id, name: 'Costco', sortOrder: 0, sectionCount: 0 }
+    await storeServices.renameStore(store, 'Costco Business')
+    expect((await getDoc(doc(one, created))).data()?.name).toBe('Costco Business')
+
+    await storeServices.deleteEmptyStore(store, [store, { ...store, id: storeId }])
+    for (const suffix of ['', '/shoppingLists/active', '/metadata/ordering'])
+      expect((await getDoc(doc(one, `${created}${suffix}`))).exists()).toBe(false)
+  })
+  it('denies a store without its list and ordering, a forged count, and deleting a store with sections', async () => {
+    await assertFails(
+      setDoc(doc(one, `${householdPath}/stores/bare`), { name: 'Bare', sortOrder: 2, sectionCount: 0 }),
+    )
+    await assertFails(setDoc(doc(one, `${householdPath}/stores/orphan/shoppingLists/active`), { items: {} }))
+    await assertFails(updateDoc(doc(one, path), { sectionCount: 0, lastSectionId: 'produce' }))
+    await assertFails(updateDoc(doc(one, path), { name: '  ' }))
+
+    const batch = writeBatch(one)
+    batch.delete(doc(one, path))
+    batch.delete(doc(one, `${path}/shoppingLists/active`))
+    batch.delete(doc(one, `${path}/metadata/ordering`))
+    await assertFails(batch.commit())
+    await assertFails(deleteDoc(doc(one, `${path}/shoppingLists/active`)))
+    await expect(
+      storeServices.deleteEmptyStore({ id: storeId, name: "Trader Joe's", sortOrder: 0, sectionCount: 2 }, [
+        { id: 'target', name: 'Target', sortOrder: 1, sectionCount: 1 },
+        { id: storeId, name: "Trader Joe's", sortOrder: 0, sectionCount: 2 },
+      ]),
+    ).rejects.toThrow("Remove this store's sections")
+  })
+  it("keeps the store's section count in step with section creates and deletes", async () => {
+    const sectionId = await services.saveSection(storeId, 'Bakery', [], 0)
+    expect((await getDoc(doc(one, path))).data()).toMatchObject({ sectionCount: 3, lastSectionId: sectionId })
+
+    await services.removeEmptySection(
+      storeId,
+      { id: sectionId, name: 'Bakery', sortOrder: 2, itemCount: 0 },
+      1,
+    )
+    expect((await getDoc(doc(one, path))).data()?.sectionCount).toBe(2)
+
+    await assertFails(
+      setDoc(doc(one, `${path}/sections/sneaky`), { name: 'Sneaky', sortOrder: 3, itemCount: 0 }),
+    )
+    await assertFails(deleteDoc(doc(one, `${path}/sections/frozen`)))
+  })
+  it("keeps each store's catalog and list separate", async () => {
+    await assertFails(
+      setDoc(doc(one, `${otherPath}/shoppingLists/active`), {
+        items: { lemons: { quantity: 1, completed: false } },
+        changedItemId: 'lemons',
+      }),
+    )
+    const batch = writeBatch(one)
+    batch.set(doc(one, `${otherPath}/catalog/pears`), { name: 'Pears', sectionId: 'produce', sortOrder: 0 })
+    batch.update(doc(one, `${path}/sections/produce`), { itemCount: 3, lastItemId: 'pears' })
+    await assertFails(batch.commit())
+
+    await services.updateSelection(storeId, EMPTY_LIST, 'lemons', { type: 'select' })
+    expect((await getDoc(doc(one, `${otherPath}/shoppingLists/active`))).data()?.items).toEqual({})
+  })
+  it('keeps the pre-stores layout readable but read-only', async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), `${householdPath}/catalog/old`), {
+        name: 'Old',
+        sectionId: 'x',
+        sortOrder: 0,
+      })
+    })
+    await assertSucceeds(getDoc(doc(one, `${householdPath}/catalog/old`)))
+    await assertFails(updateDoc(doc(one, `${householdPath}/catalog/old`), { name: 'New' }))
+    await assertFails(setDoc(doc(one, `${householdPath}/shoppingLists/active`), { items: {} }))
+    const outsider = env.authenticatedContext('outsider').firestore()
+    await assertFails(getDoc(doc(outsider, `${householdPath}/catalog/old`)))
   })
 })
 
@@ -303,7 +405,7 @@ describe('two-session synchronization', () => {
 
 describe('client error log', () => {
   const report = { context: 'Save failed', message: 'Error: boom', stack: '', userAgent: 'test' }
-  const errorsPath = `${path}/errors`
+  const errorsPath = `${householdPath}/errors`
 
   it('accepts a report from the service and hides it from every member', async () => {
     await assertSucceeds(errorLog.writeErrorReport(report, 'buyer-one'))

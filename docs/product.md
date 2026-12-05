@@ -1,12 +1,30 @@
 # Fearless Buyer: product behavior (v1)
 
-A private, phone-first grocery app for one household (two members) and one
-store. A reusable catalog follows the store's walking route. Choosing an item
-moves it to the Grocery List for this trip; each trip starts empty.
+A private, phone-first grocery app for one household (two members) and a
+few stores, such as Trader Joe's and Target. Each store has a reusable catalog
+that follows its walking route. Choosing an item moves it to that store's
+Grocery List for this trip; each trip starts empty.
 
 This is the current v1 behavior. Why things work this way is recorded in
 [`decisions/`](decisions/); how they are built is in
 [`architecture.md`](architecture.md).
+
+## Stores
+
+- The header shows the current store under the app name. Tapping it opens the
+  Stores dialog, which lists every store; choosing one switches to it.
+- Each store has its own sections, catalog, Grocery List, and store manager.
+  The same product can exist in more than one store. Nothing is shared or
+  combined across stores.
+- The current store is remembered on each device, so the two members can shop
+  at different stores. If the remembered store is gone, the app opens the
+  first one.
+- Switching stores works offline for stores already loaded.
+- The Stores dialog can add and rename stores. A store can be deleted only
+  after its sections are removed in its store manager, and the last store
+  can't be deleted. These need a connection. A new store starts empty and
+  becomes the current store.
+- Stores are listed in the order they were added.
 
 ## Store order
 
@@ -32,9 +50,9 @@ This is the current v1 behavior. Why things work this way is recorded in
 - Only check and remove controls appear here; items are never edited from
   this tab.
 - A footer shows "N of M in cart" and **New list**. New list asks for
-  confirmation, then clears every selection and checkmark. The catalog and
-  store order stay as they are. No list history is kept, and there is no
-  automatic weekly reset.
+  confirmation, then clears every selection and checkmark in the current
+  store. The catalog and store order stay as they are. No list history is
+  kept, and there is no automatic weekly reset.
 
 ## Catalog tab
 
@@ -51,7 +69,8 @@ This is the current v1 behavior. Why things work this way is recorded in
 ## Adding items and managing the store
 
 - The header **+** opens "Add item". It needs a name and a section. It saves to
-  the catalog only; it doesn't add the item to the list.
+  the current store's catalog only; it doesn't add the item to the list.
+- The store manager is titled with the store, e.g. "Trader Joe's, your route".
 - Both members can add, rename, move, reorder, and delete sections and items in
   the store manager.
 - The store manager lists every item, including ones already on the Grocery
@@ -70,11 +89,12 @@ This is the current v1 behavior. Why things work this way is recorded in
 - Changes appear on both members' devices without refreshing.
 - Once installed on the home screen, the app opens with no signal. Choosing,
   checking, and removing items work offline and sync on reconnect.
-- Store management and New list need a connection. They are disabled while
+- Store management, adding or changing stores, and New list need a
+  connection. They are disabled while
   offline or connecting.
 - Connection state lives in the header. Offline, the title reads "Offline Buyer"
-  with "List changes will sync when you reconnect."; while connecting it reads
-  "Connecting - showing saved data."
+  with "List changes will sync when you reconnect." below the store name; while
+  connecting it reads "Connecting - showing saved data."
 - If the server rejects a change, the app undoes it and shows a message
   explaining what happened and what to try next.
 - If some saved data can't be read, a warning says some items are hidden and
@@ -85,7 +105,7 @@ This is the current v1 behavior. Why things work this way is recorded in
   screen; the two accounts are created by the household's setup script.
 - Signing out asks for confirmation. If every change has synced, it also clears
   the household's data from the device. If not (or offline), it only signs out,
-  so nothing is lost.
+  so nothing is lost. Clearing the data also forgets the remembered store.
 
 ## Look and accessibility
 
@@ -106,5 +126,6 @@ This is the current v1 behavior. Why things work this way is recorded in
   tap-to-open chip were tried and rejected as clunky.
 - Catalog search. It was removed for now; the filter helper remains in
   `lib/groceries.ts` so it can return.
-- Multiple stores or households, prices, brands, substitutions, imports, and
+- Multiple households, store reordering, a combined list across stores,
+  prices, brands, substitutions, imports, and
   shopping history.

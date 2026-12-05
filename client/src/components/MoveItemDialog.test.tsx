@@ -36,6 +36,7 @@ describe('MoveItemDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Move Lemons to Bakery' }))
 
     expect(saveCatalogItem).toHaveBeenCalledExactlyOnceWith(
+      'trader-joes',
       'Lemons',
       'bakery',
       fixtureData.catalog,

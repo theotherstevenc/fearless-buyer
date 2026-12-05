@@ -5,13 +5,13 @@ import { useConfirmThenClose } from '../hooks/useConfirmThenClose'
 import { useOperation } from '../hooks/useOperation'
 import { sortSections } from '../lib/groceries'
 import { nameSchema } from '../schemas/models'
-import type { HouseholdData, Section } from '../schemas/models'
+import type { StoreData, Section } from '../schemas/models'
 import { saveCatalogItem } from '../services/groceries'
 import { Modal } from './Modal'
 import { SectionPicker } from './SectionPicker'
 
 interface ItemEditorProps {
-  data: HouseholdData
+  data: StoreData
   onClose: () => void
 }
 
@@ -48,7 +48,7 @@ export const ItemEditor = ({ data, onClose }: ItemEditorProps) => {
     setNameError('')
     setPendingSectionId(section.id)
     const isSaved = await run(async () => {
-      await saveCatalogItem(validName, section.id, data.catalog, data.revision)
+      await saveCatalogItem(data.storeId, validName, section.id, data.catalog, data.revision)
     }, 'Catalog save failed')
     if (isSaved) confirmThenClose(section.id)
     else setPendingSectionId(undefined)
