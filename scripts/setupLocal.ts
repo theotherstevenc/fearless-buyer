@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline/promises'
 
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
-import { getFirestore } from 'firebase-admin/firestore'
+import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 
 const PROJECT_ID = 'demo-fearless-buyer'
 process.env.FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099'
@@ -37,10 +37,18 @@ try {
     }
     const batch = db.batch()
     batch.set(household, { memberUids: accounts.map((account) => account.uid) })
-    batch.set(household.collection('shoppingLists').doc('active'), { items: {} })
-    batch.set(household.collection('metadata').doc('ordering'), { revision: 0 })
+    // Two empty stores, so switching between stores can be tried locally.
+    for (const [sortOrder, [storeId, name]] of [
+      ['trader-joes', "Trader Joe's"],
+      ['target', 'Target'],
+    ].entries()) {
+      const store = household.collection('stores').doc(storeId)
+      batch.set(store, { name, sortOrder, sectionCount: 0, updatedAt: FieldValue.serverTimestamp() })
+      batch.set(store.collection('shoppingLists').doc('active'), { items: {} })
+      batch.set(store.collection('metadata').doc('ordering'), { revision: 0 })
+    }
     await batch.commit()
-    console.log('Created an empty local household. Local-only login credentials:')
+    console.log('Created a local household with two empty stores. Local-only login credentials:')
     for (const account of accounts) console.log(`${account.email}  ${account.password}`)
     console.log(
       'Passwords are generated and never saved to source files. Keep this terminal output for local login.',
