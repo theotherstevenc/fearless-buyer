@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { useOperation } from '../hooks/useOperation'
 import { groupGroceries } from '../lib/groceries'
-import type { CatalogItem, HouseholdData, Section } from '../schemas/models'
+import type { CatalogItem, StoreData, Section } from '../schemas/models'
 import {
   deleteCatalogItem,
   removeEmptySection,
@@ -22,12 +22,13 @@ const UNTITLED_SECTION_NAME = 'Untitled section'
 const MOVED_ITEM_HIGHLIGHT_MS = 2000
 
 interface StoreManagerProps {
-  data: HouseholdData
+  data: StoreData
+  storeName: string
   isDisabled: boolean
   onClose: () => void
 }
 
-export const StoreManager = ({ data, isDisabled, onClose }: StoreManagerProps) => {
+export const StoreManager = ({ data, storeName, isDisabled, onClose }: StoreManagerProps) => {
   const [editingSectionId, setEditingSectionId] = useState<string | undefined>()
   const [editingItemId, setEditingItemId] = useState<string | undefined>()
   const [movingItem, setMovingItem] = useState<CatalogItem | undefined>()
@@ -80,34 +81,41 @@ export const StoreManager = ({ data, isDisabled, onClose }: StoreManagerProps) =
   const handleSectionAdd = async () => {
     let newSectionId = ''
     const isSaved = await operate(async () => {
-      newSectionId = await saveSection(UNTITLED_SECTION_NAME, data.sections, data.revision)
+      newSectionId = await saveSection(data.storeId, UNTITLED_SECTION_NAME, data.sections, data.revision)
     })
     if (isSaved) startSectionRename(newSectionId)
   }
   const handleItemAdd = async (section: Section) => {
     let newItemId = ''
     const isSaved = await operate(async () => {
-      newItemId = await saveCatalogItem(UNTITLED_ITEM_NAME, section.id, data.catalog, data.revision)
+      newItemId = await saveCatalogItem(
+        data.storeId,
+        UNTITLED_ITEM_NAME,
+        section.id,
+        data.catalog,
+        data.revision,
+      )
     })
     if (isSaved) startItemRename(newItemId)
   }
   const handleSectionDelete = async () => {
     if (!deletingSection) return
-    if (await operate(() => removeEmptySection(deletingSection, data.revision))) {
+    if (await operate(() => removeEmptySection(data.storeId, deletingSection, data.revision))) {
       if (editingSectionId === deletingSection.id) setEditingSectionId(undefined)
       setDeletingSection(undefined)
     }
   }
   const handleItemDelete = async () => {
     if (!deletingItem) return
-    if (await operate(() => deleteCatalogItem(deletingItem.id, data.revision))) setDeletingItem(undefined)
+    if (await operate(() => deleteCatalogItem(data.storeId, deletingItem.id, data.revision)))
+      setDeletingItem(undefined)
   }
   return (
     <Modal
       isOpen
       hasDisplayTitle
       hasInsetScrollArea
-      title="Your store, your route"
+      title={`${storeName}, your route`}
       onClose={() => {
         // Escape cancels an inline edit instead of closing the whole dialog.
         if (!isBusy && !isEditingName) onClose()
@@ -130,7 +138,7 @@ export const StoreManager = ({ data, isDisabled, onClose }: StoreManagerProps) =
           onStartRename={(section) => startSectionRename(section.id)}
           onRename={(section, name) =>
             operate(async () => {
-              await saveSection(name, data.sections, data.revision, section)
+              await saveSection(data.storeId, name, data.sections, data.revision, section)
             })
           }
           onFinishRename={(section, shouldRestoreFocus) => {
@@ -141,7 +149,7 @@ export const StoreManager = ({ data, isDisabled, onClose }: StoreManagerProps) =
             clearError()
             setDeletingSection(section)
           }}
-          onReorder={(ids) => operate(() => reorder('sections', ids, data.revision))}
+          onReorder={(ids) => operate(() => reorder(data.storeId, 'sections', ids, data.revision))}
         />
         {groups.map(({ section, items }) => (
           <SectionItems
@@ -155,7 +163,7 @@ export const StoreManager = ({ data, isDisabled, onClose }: StoreManagerProps) =
             onStartRename={(item) => startItemRename(item.id)}
             onRename={(item, name) =>
               operate(async () => {
-                await saveCatalogItem(name, item.sectionId, data.catalog, data.revision, item)
+                await saveCatalogItem(data.storeId, name, item.sectionId, data.catalog, data.revision, item)
               })
             }
             onFinishRename={(item, shouldRestoreFocus) => {
@@ -167,7 +175,7 @@ export const StoreManager = ({ data, isDisabled, onClose }: StoreManagerProps) =
               clearError()
               setDeletingItem(item)
             }}
-            onReorder={(ids) => operate(() => reorder('catalog', ids, data.revision))}
+            onReorder={(ids) => operate(() => reorder(data.storeId, 'catalog', ids, data.revision))}
           />
         ))}
       </div>

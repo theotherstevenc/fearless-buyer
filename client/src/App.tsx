@@ -10,17 +10,20 @@ import { GroceryListTab } from './components/GroceryListTab'
 import { ItemEditor } from './components/ItemEditor'
 import { LoginPage } from './components/LoginPage'
 import { StoreManager } from './components/StoreManager'
+import { StorePicker } from './components/StorePicker'
 import { useAuth } from './context/useAuth'
 import { useConnectivity } from './hooks/useConnectivity'
-import { useHousehold } from './hooks/useHousehold'
+import { useCurrentStore } from './hooks/useCurrentStore'
 import { useIsScrolledDown } from './hooks/useIsScrolledDown'
 import { useOperation } from './hooks/useOperation'
+import { useStoreData } from './hooks/useStoreData'
+import { useStores } from './hooks/useStores'
 import { getErrorMessage } from './lib/groceries'
 import type { CatalogItem } from './schemas/models'
 import { resetList, updateSelection } from './services/groceries'
 import { signOutOfDevice } from './services/session'
 
-type ListAction = Parameters<typeof updateSelection>[2]
+type ListAction = Parameters<typeof updateSelection>[3]
 
 // Keep in sync with the .row-exiting animation in index.css.
 const CATALOG_EXIT_DURATION_MS = 450
@@ -37,7 +40,9 @@ interface HouseholdAppProps {
 }
 
 const HouseholdApp = ({ userId }: HouseholdAppProps) => {
-  const household = useHousehold(userId)
+  const stores = useStores(userId)
+  const { store, selectStore } = useCurrentStore(stores.stores)
+  const storeData = useStoreData(store?.id ?? null)
   const isOnline = useConnectivity()
   const isScrolledDown = useIsScrolledDown()
   const [tab, setTab] = useState('list')
@@ -47,13 +52,32 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
   const [isAddingItem, setIsAddingItem] = useState(false)
   const [isManaging, setIsManaging] = useState(false)
   const [isLogoutOpen, setIsLogoutOpen] = useState(false)
+  const [isPickingStore, setIsPickingStore] = useState(false)
 
-  const data = household.data
+  // Right after a switch, the previous store's data is still in state until the new listeners
+  // report, so only show data that belongs to the current store.
+  const data = storeData.data && storeData.data.storeId === store?.id ? storeData.data : null
+  const isFromCache = stores.isFromCache || storeData.isFromCache
+  const loadError = stores.error || storeData.error
+  const isLoading = stores.isLoading || storeData.isLoading || (!!store && !data && !loadError)
+  const retry = () => {
+    stores.retry()
+    storeData.retry()
+  }
+  const handleSelectStore = (storeId: string) => {
+    if (storeId === store?.id) return
+    selectStore(storeId)
+    setTab('list')
+    setNotice('')
+    setExitingItems([])
+    clearError()
+  }
   // New list is a server transaction; the confirm button is disabled while offline or connecting.
   const handleReset = (): Promise<boolean> => {
+    if (!data) return Promise.resolve(false)
     setNotice('')
     return run(async () => {
-      await resetList()
+      await resetList(data.storeId)
       setNotice('New list ready. Choose your items.')
     }, 'Grocery operation failed')
   }
@@ -67,7 +91,7 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
     if (!data) return Promise.resolve(false)
     clearError()
     setNotice('')
-    return updateSelection(data.list, itemId, action).then(
+    return updateSelection(data.storeId, data.list, itemId, action).then(
       () => true,
       (failure: unknown) => {
         fail(failure, 'Grocery list change failed')
@@ -88,14 +112,14 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
   // Store management and list resets still use server transactions, so they need a live connection.
   // Pending list writes don't block them: transactions read from the server, and gating on
   // pending writes made these buttons flicker on every selection.
-  const disabled = isBusy || !isOnline || household.isFromCache
+  const disabled = isBusy || !isOnline || isFromCache
   // Management writes are computed from the visible rows, so they pause while any are hidden as invalid.
-  const hasInvalidRows = household.invalidCount > 0
+  const hasInvalidRows = storeData.invalidCount > 0
   const isStoreDisabled = disabled || hasInvalidRows
   const count = data ? Object.keys(data.list.items).length : 0
   const connectionMessage = !isOnline
     ? 'List changes will sync when you reconnect.'
-    : household.isFromCache
+    : isFromCache
       ? 'Connecting - showing saved data.'
       : ''
   return (
@@ -106,10 +130,14 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
           <AppHeader
             isOnline={isOnline}
             connectionMessage={connectionMessage}
+            storeName={store?.name}
             isAddDisabled={isStoreDisabled || !data || data.sections.length === 0}
             isManageDisabled={isStoreDisabled || !data}
             onAdd={() => setIsAddingItem(true)}
             onManage={() => setIsManaging(true)}
+            onSwitchStore={() => {
+              if (stores.stores) setIsPickingStore(true)
+            }}
           />
           {data && (
             <Tabs.List className="tabs" aria-label="Shopping views">
@@ -126,11 +154,11 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
         <div className="sr-only" role="status" aria-live="polite">
           {connectionMessage}
         </div>
-        {(error || household.error) && !isLogoutOpen && (
+        {(error || loadError) && !isLogoutOpen && (
           <div className="error mb-4" role="alert">
-            {error || household.error}
-            {household.error && (
-              <button className="button-quiet ml-2" onClick={household.retry}>
+            {error || loadError}
+            {loadError && (
+              <button className="button-quiet ml-2" onClick={retry}>
                 Retry
               </button>
             )}
@@ -145,10 +173,18 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
             Shopping still works.
           </p>
         )}
-        {household.isLoading && (
+        {isLoading && !loadError && (
           <p role="status" className="empty-state">
             Loading your items...
           </p>
+        )}
+        {stores.stores?.length === 0 && (
+          <div className="empty-state">
+            <p>No stores yet. Add one to start shopping.</p>
+            <button className="button-primary mt-4" onClick={() => setIsPickingStore(true)}>
+              Add a store
+            </button>
+          </div>
         )}
         {data && (
           <>
@@ -175,8 +211,22 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
           </>
         )}
         {data && isAddingItem && <ItemEditor data={data} onClose={() => setIsAddingItem(false)} />}
-        {data && isManaging && (
-          <StoreManager data={data} isDisabled={isStoreDisabled} onClose={() => setIsManaging(false)} />
+        {data && store && isManaging && (
+          <StoreManager
+            data={data}
+            storeName={store.name}
+            isDisabled={isStoreDisabled}
+            onClose={() => setIsManaging(false)}
+          />
+        )}
+        {stores.stores && isPickingStore && (
+          <StorePicker
+            stores={stores.stores}
+            currentStoreId={store?.id}
+            isAdminDisabled={disabled}
+            onSelect={handleSelectStore}
+            onClose={() => setIsPickingStore(false)}
+          />
         )}
         <footer className="app-footer">
           <p>Made for your household. No aisle numbers required.</p>

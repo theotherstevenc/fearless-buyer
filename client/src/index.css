@@ -138,6 +138,13 @@
   .brand-copy {
     @apply font-display;
   }
+  /* The current store; tapping it opens the store picker. Stays visible when the bar condenses. */
+  .store-switch {
+    @apply -ml-2 flex min-h-11 max-w-full items-center gap-1 rounded-lg px-2 text-lg hover:bg-on-brand/15 min-[390px]:text-xl;
+  }
+  .is-condensed .store-switch {
+    @apply text-base min-[390px]:text-base;
+  }
   .header-button {
     @apply flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-on-brand/15;
   }

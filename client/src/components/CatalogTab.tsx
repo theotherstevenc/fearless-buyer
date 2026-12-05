@@ -2,10 +2,10 @@ import { Plus } from 'lucide-react'
 import { useRef } from 'react'
 
 import { groupGroceries } from '../lib/groceries'
-import type { CatalogItem, HouseholdData } from '../schemas/models'
+import type { CatalogItem, StoreData } from '../schemas/models'
 
 interface CatalogTabProps {
-  data: HouseholdData
+  data: StoreData
   isBusy: boolean
   exitingItems: CatalogItem[]
   onSelect: (item: CatalogItem) => Promise<boolean>

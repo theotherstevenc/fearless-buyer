@@ -9,6 +9,11 @@ export const sectionSchema = z.object({
 export const catalogItemSchema = sectionSchema
   .omit({ itemCount: true })
   .extend({ sectionId: z.string().min(1) })
+export const storeSchema = z.object({
+  name: nameSchema,
+  sortOrder: z.number().int().nonnegative(),
+  sectionCount: z.number().int().nonnegative(),
+})
 export const selectionSchema = z.object({
   quantity: z.number().int().positive('Quantity must be a whole number greater than zero.'),
   completed: z.boolean(),
@@ -21,12 +26,16 @@ export const householdSchema = z.object({ memberUids: z.array(z.string()).min(1)
 export interface Section extends z.infer<typeof sectionSchema> {
   id: string
 }
+export interface Store extends z.infer<typeof storeSchema> {
+  id: string
+}
 export interface CatalogItem extends z.infer<typeof catalogItemSchema> {
   id: string
 }
 export type Selection = z.infer<typeof selectionSchema>
 export type ActiveList = z.infer<typeof activeListSchema>
-export interface HouseholdData {
+export interface StoreData {
+  storeId: string
   sections: Section[]
   catalog: CatalogItem[]
   list: ActiveList

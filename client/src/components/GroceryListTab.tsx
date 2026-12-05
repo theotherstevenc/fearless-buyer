@@ -2,11 +2,11 @@ import { Check, RotateCcw, ShoppingBasket, X } from 'lucide-react'
 import { useState } from 'react'
 
 import { groupGroceries } from '../lib/groceries'
-import type { HouseholdData } from '../schemas/models'
+import type { StoreData } from '../schemas/models'
 import { ConfirmDialog } from './ConfirmDialog'
 
 interface GroceryListTabProps {
-  data: HouseholdData
+  data: StoreData
   isBusy: boolean
   isResetDisabled: boolean
   onComplete: (id: string, completed: boolean) => Promise<boolean>

@@ -21,7 +21,13 @@ describe('ItemEditor', () => {
 
     await user.click(screen.getByRole('button', { name: 'Add Bread to Bakery' }))
 
-    expect(saveCatalogItem).toHaveBeenCalledExactlyOnceWith('Bread', 'bakery', fixtureData.catalog, 0)
+    expect(saveCatalogItem).toHaveBeenCalledExactlyOnceWith(
+      'trader-joes',
+      'Bread',
+      'bakery',
+      fixtureData.catalog,
+      0,
+    )
     expect(screen.getByRole('button', { name: 'Add Bread to Bakery' })).toHaveTextContent('BakeryAdded')
     expect(onClose).not.toHaveBeenCalled()
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce())

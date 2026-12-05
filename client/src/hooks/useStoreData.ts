@@ -5,18 +5,12 @@ import type { z } from 'zod'
 
 import { getErrorMessage } from '../lib/groceries'
 import { reportError } from '../lib/reportError'
-import {
-  activeListSchema,
-  catalogItemSchema,
-  householdSchema,
-  orderingSchema,
-  sectionSchema,
-} from '../schemas/models'
-import type { HouseholdData } from '../schemas/models'
-import { catalogRef, householdRef, listRef, orderRef, sectionsRef } from '../services/groceries'
+import { activeListSchema, catalogItemSchema, orderingSchema, sectionSchema } from '../schemas/models'
+import type { StoreData } from '../schemas/models'
+import { getStoreRefs } from '../services/groceries'
 
-interface HouseholdResult {
-  data: HouseholdData | null
+interface StoreDataResult {
+  data: StoreData | null
   isLoading: boolean
   isFromCache: boolean
   /** Section and catalog documents that failed validation and are hidden. */
@@ -25,17 +19,17 @@ interface HouseholdResult {
   retry: () => void
 }
 
-type SnapshotKey = 'household' | 'sections' | 'catalog' | 'list' | 'order'
-const REQUIRED_KEYS: SnapshotKey[] = ['household', 'sections', 'catalog', 'list', 'order']
-const SNAPSHOT_OPTIONS = { includeMetadataChanges: true }
+type SnapshotKey = 'sections' | 'catalog' | 'list' | 'order'
+const REQUIRED_KEYS: SnapshotKey[] = ['sections', 'catalog', 'list', 'order']
+export const SNAPSHOT_OPTIONS = { includeMetadataChanges: true }
 
 interface ParsedRows<T> {
   rows: (T & { id: string })[]
   invalidCount: number
 }
 
-// One bad row should not hide the whole household, so invalid rows are logged and skipped.
-const parseRows = <T>(docs: QueryDocumentSnapshot[], schema: z.ZodType<T>): ParsedRows<T> => {
+// One bad row should not hide the whole store, so invalid rows are logged and skipped.
+export const parseRows = <T>(docs: QueryDocumentSnapshot[], schema: z.ZodType<T>): ParsedRows<T> => {
   const rows: (T & { id: string })[] = []
   let invalidCount = 0
   for (const doc of docs) {
@@ -50,8 +44,9 @@ const parseRows = <T>(docs: QueryDocumentSnapshot[], schema: z.ZodType<T>): Pars
   return { rows, invalidCount }
 }
 
-export const useHousehold = (userId: string): HouseholdResult => {
-  const [state, setState] = useState<Omit<HouseholdResult, 'retry'>>({
+/** Live sections, catalog, list, and ordering for one store. Membership is checked by `useStores`. */
+export const useStoreData = (storeId: string | null): StoreDataResult => {
+  const [state, setState] = useState<Omit<StoreDataResult, 'retry'>>({
     data: null,
     isLoading: true,
     isFromCache: true,
@@ -62,17 +57,22 @@ export const useHousehold = (userId: string): HouseholdResult => {
   const retry = useCallback(() => setAttempt((value) => value + 1), [])
 
   useEffect(() => {
+    if (!storeId) {
+      setState({ data: null, isLoading: false, isFromCache: false, invalidCount: 0, error: null })
+      return
+    }
     let disposed = false
     let failed = false
     const cached = new Map<SnapshotKey, boolean>()
     const invalid = { sections: 0, catalog: 0 }
-    const data: HouseholdData = { sections: [], catalog: [], list: { items: {} }, revision: 0 }
+    const { sectionsRef, catalogRef, listRef, orderRef } = getStoreRefs(storeId)
+    const data: StoreData = { storeId, sections: [], catalog: [], list: { items: {} }, revision: 0 }
     setState({ data: null, isLoading: true, isFromCache: true, invalidCount: 0, error: null })
 
     const fail = (error: unknown) => {
       if (disposed) return
       failed = true
-      reportError('Household subscription failed', error)
+      reportError('Store subscription failed', error)
       setState((current) => ({
         ...current,
         data: null,
@@ -99,19 +99,6 @@ export const useHousehold = (userId: string): HouseholdResult => {
     }
 
     const unsubscribes = [
-      onSnapshot(
-        householdRef,
-        SNAPSHOT_OPTIONS,
-        (snapshot) =>
-          handle('household', snapshot.metadata, () => {
-            if (!snapshot.exists())
-              throw new Error('Household setup is incomplete. Create the household first.')
-            const household = householdSchema.parse(snapshot.data())
-            if (!household.memberUids.includes(userId))
-              throw new Error('Your account is not a household member.')
-          }),
-        fail,
-      ),
       onSnapshot(
         sectionsRef,
         SNAPSHOT_OPTIONS,
@@ -140,7 +127,7 @@ export const useHousehold = (userId: string): HouseholdResult => {
         (snapshot) =>
           handle('list', snapshot.metadata, () => {
             if (!snapshot.exists())
-              throw new Error('Household setup is incomplete. Create the active list first.')
+              throw new Error('Store setup is incomplete. Create the active list first.')
             data.list = activeListSchema.parse(snapshot.data())
           }),
         fail,
@@ -151,7 +138,7 @@ export const useHousehold = (userId: string): HouseholdResult => {
         (snapshot) =>
           handle('order', snapshot.metadata, () => {
             if (!snapshot.exists())
-              throw new Error('Household setup is incomplete. Create the ordering record first.')
+              throw new Error('Store setup is incomplete. Create the ordering record first.')
             data.revision = orderingSchema.parse(snapshot.data()).revision
           }),
         fail,
@@ -161,6 +148,6 @@ export const useHousehold = (userId: string): HouseholdResult => {
       disposed = true
       unsubscribes.forEach((unsubscribe) => unsubscribe())
     }
-  }, [userId, attempt])
+  }, [storeId, attempt])
   return { ...state, retry }
 }

@@ -1,27 +1,44 @@
-import { Plus, Settings2 } from 'lucide-react'
+import { ChevronDown, Plus, Settings2 } from 'lucide-react'
 
 interface AppHeaderProps {
   isOnline: boolean
   connectionMessage: string
+  storeName?: string
   isAddDisabled: boolean
   isManageDisabled: boolean
   onAdd: () => void
   onManage: () => void
+  onSwitchStore: () => void
 }
 
-/** The title bar: app name (or the offline state) plus the Add item and Manage store buttons. */
+/**
+ * The title bar: app name (or the offline state), the current store (tap to switch), and the
+ * Add item and Manage store buttons.
+ */
 export const AppHeader = ({
   isOnline,
   connectionMessage,
+  storeName,
   isAddDisabled,
   isManageDisabled,
   onAdd,
   onManage,
+  onSwitchStore,
 }: AppHeaderProps) => (
   <header className="app-header">
     <div className="brand-copy min-w-0">
       <h1 className="app-title">{isOnline ? 'Fearless Buyer' : 'Offline Buyer'}</h1>
-      <p className="app-subtitle">{connectionMessage || 'Your weekly haul, in order.'}</p>
+      <button
+        type="button"
+        className="store-switch"
+        aria-haspopup="dialog"
+        aria-label={storeName ? `Switch store. Current store: ${storeName}` : 'Choose a store'}
+        onClick={onSwitchStore}
+      >
+        <span className="truncate">{storeName ?? 'Choose a store'}</span>
+        <ChevronDown size={20} className="shrink-0" aria-hidden="true" />
+      </button>
+      {connectionMessage && <p className="app-subtitle">{connectionMessage}</p>}
     </div>
     <div className="flex shrink-0 gap-1">
       <button

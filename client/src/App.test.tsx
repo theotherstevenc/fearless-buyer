@@ -14,9 +14,21 @@ vi.mock('./context/useAuth', () => ({
 const connectivity = vi.hoisted(() => ({ isOnline: true }))
 vi.mock('./hooks/useConnectivity', () => ({ useConnectivity: () => connectivity.isOnline }))
 const householdState = vi.hoisted(() => ({ invalidCount: 0 }))
-vi.mock('./hooks/useHousehold', () => ({
-  useHousehold: () => ({
-    data: fixtureData,
+vi.mock('./hooks/useStores', () => ({
+  useStores: () => ({
+    stores: [
+      { id: 'trader-joes', name: "Trader Joe's", sortOrder: 0, sectionCount: 3 },
+      { id: 'target', name: 'Target', sortOrder: 1, sectionCount: 0 },
+    ],
+    isLoading: false,
+    isFromCache: false,
+    error: null,
+    retry: vi.fn(),
+  }),
+}))
+vi.mock('./hooks/useStoreData', () => ({
+  useStoreData: (storeId: string) => ({
+    data: { ...fixtureData, storeId },
     isLoading: false,
     isFromCache: false,
     invalidCount: householdState.invalidCount,
@@ -35,12 +47,36 @@ vi.mock('./services/groceries', () => ({
 }))
 
 beforeEach(() => {
+  window.localStorage.clear()
   connectivity.isOnline = true
   householdState.invalidCount = 0
   vi.mocked(signOutOfDevice).mockReset().mockResolvedValue(undefined)
 })
 
 describe('App', () => {
+  it('opens the first store and switches stores from the header', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: "Switch store. Current store: Trader Joe's" }))
+    const dialog = screen.getByRole('dialog', { name: 'Stores' })
+    await user.click(within(dialog).getByRole('button', { name: 'Shop at Target' }))
+
+    expect(screen.queryByRole('dialog', { name: 'Stores' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Switch store. Current store: Target' })).toBeInTheDocument()
+    expect(window.localStorage.getItem('fearless-buyer:storeId')).toBe('target')
+  })
+  it('opens the remembered store, and falls back to the first when it no longer exists', () => {
+    window.localStorage.setItem('fearless-buyer:storeId', 'target')
+    const { unmount } = render(<App />)
+    expect(screen.getByRole('button', { name: 'Switch store. Current store: Target' })).toBeInTheDocument()
+    unmount()
+
+    window.localStorage.setItem('fearless-buyer:storeId', 'deleted-store')
+    render(<App />)
+    expect(
+      screen.getByRole('button', { name: "Switch store. Current store: Trader Joe's" }),
+    ).toBeInTheDocument()
+  })
   it('shows the Grocery List tab first and selected', () => {
     render(<App />)
     const tabs = screen.getAllByRole('tab')
@@ -69,7 +105,9 @@ describe('App', () => {
     await user.click(screen.getByRole('tab', { name: 'Catalog' }))
     await user.click(screen.getByRole('button', { name: 'Add Lemons to Grocery List' }))
 
-    expect(updateSelection).toHaveBeenCalledWith(fixtureData.list, 'lemons', { type: 'select' })
+    expect(updateSelection).toHaveBeenCalledWith('trader-joes', fixtureData.list, 'lemons', {
+      type: 'select',
+    })
     expect(screen.getByRole('button', { name: 'Add Apples to Grocery List' })).toBeEnabled()
   })
 
@@ -94,10 +132,11 @@ describe('App', () => {
     render(<App />)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Manage store and catalog' }))
-    const manager = screen.getByRole('dialog', { name: 'Your store, your route' })
+    const manager = screen.getByRole('dialog', { name: "Trader Joe's, your route" })
     await user.click(within(manager).getByRole('button', { name: 'Add item to Produce' }))
 
     expect(saveCatalogItem).toHaveBeenCalledExactlyOnceWith(
+      'trader-joes',
       'Untitled item',
       'produce',
       fixtureData.catalog,
