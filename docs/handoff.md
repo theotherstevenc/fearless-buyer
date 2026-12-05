@@ -32,14 +32,22 @@ Dated session history from before this split is in Git
 
 ## Start next session with
 
-1. Check `households/home/errors` in the Firebase console for CSP violations
+1. Branch `feat-multiple-stores` (committed locally, not pushed): multiple
+   stores, with Target joining Trader Joe's
+   ([ADR 009](decisions/009-stores-as-scoped-subcollections.md)).
+   `npm run validate` and `npm run rehearse:migration` pass. Next: review,
+   push and open a PR (with approval), then release it with the ordered
+   steps in the README's "Moving to stores". The production copy and delete
+   steps need explicit approval. Afterwards, add Target in the app and run the
+   release checklist, including the store items.
+2. Check `households/home/errors` in the Firebase console for CSP violations
    and other errors from real-world use. If it stays clean until about
    2026-12-06, enforce the CSP by renaming the header in `firebase.json`.
-2. On `main`, pull, then create a branch per Step 8 item and plan each one when
+3. On `main`, pull, then create a branch per Step 8 item and plan each one when
    you start it. Suggested order: Dependabot majors #8–#11, one PR at a time;
    then an immediate mouse drag on desktop instead of the 300 ms hold; then
    quantity UI, search, and seed import tooling as wanted.
-3. Note any problems found in everyday use as open items.
+4. Note any problems found in everyday use as open items.
 
 ## Release checklist
 
@@ -57,6 +65,11 @@ passed.
       "try again" message and nothing is lost.
 - [ ] **Offline errors:** offline, the header reads "Offline Buyer", and store
       management and New list are disabled. List changes still work.
+- [ ] **Stores:** switch between Trader Joe's and Target online and in airplane
+      mode; each shows its own catalog and list, and the choice survives a
+      reopen. New list clears only the current store. Choose items in one store
+      on one phone while the other phone is in the other store; both sync.
+      Add, rename, and (when empty) delete a store; offline those are disabled.
 - [ ] **Sign out:** online and synced, sign out, then sign back in; data reloads
       from the server. Offline, sign-out keeps the cached data.
 - [ ] **Layout:** the header and tabs condense when scrolling, sticky store
@@ -68,7 +81,8 @@ passed.
       work from a keyboard.
 - [ ] **Dark mode:** switch the system theme while the app is open; it follows.
 - [ ] **VoiceOver:** tabs, checkboxes, row actions, dialogs, and the connection
-      announcements read sensibly in a logical order.
+      announcements read sensibly in a logical order. The store switch reads
+      "Switch store. Current store: …".
 
 ## Open items
 
