@@ -15,31 +15,33 @@ Dated session history from before this split is in Git
 ## Status
 
 - v1 is live at https://fearless-buyer.web.app (Firebase project
-  `fearless-buyer`). The household `home` has both members and the 69-item
-  seed catalog.
+  `fearless-buyer`). Multiple stores was deployed from `feat-multiple-stores`:
+  rules, production migration copy, then Hosting. The user confirmed testing
+  on both devices before the latest UI polish. Legacy cleanup is not confirmed.
 - Roadmap: `architecture-review.md` §4, one branch per step.
   - Done: 1 Hygiene (#5), 2 CI (#6), 3 Resilience (#12), 4 Offline (#13),
     5 Docs (#14), 6 Structure (#15), 7 Hardening (#16).
   - Next: 8 As needed.
-- Deployed on 2026-11-29: Firestore rules, then Hosting from `main`. Phones now
-  have the Step 4 offline app shell and update banner, and the Step 7 headers
-  and write-only `errors` log. The CSP is still report-only.
-- The release checklist passed on a phone after that deploy. Real-world use is
-  the next, broader test.
+- Latest header, store picker, and switching feedback refinements are committed
+  locally only; they have not been pushed or deployed.
 - When `firestore.rules` changes, deploy the rules first:
   `firebase deploy --only firestore:rules`, then `npm run build` and
   `firebase deploy --only hosting`.
 
 ## Start next session with
 
-1. Branch `feat-multiple-stores` (committed locally, not pushed): multiple
-   stores, with Target joining Trader Joe's
-   ([ADR 009](decisions/009-stores-as-scoped-subcollections.md)).
-   `npm run validate` and `npm run rehearse:migration` pass. Next: review,
-   push and open a PR (with approval), then release it with the ordered
-   steps in the README's "Moving to stores". The production copy and delete
-   steps need explicit approval. Afterwards, add Target in the app and run the
-   release checklist, including the store items.
+1. Branch `feat-multiple-stores` ([ADR 009](decisions/009-stores-as-scoped-subcollections.md)).
+   Latest polish: storefront switcher, current-store management in the picker,
+   header Add store with immediate inline naming, delayed loading/connection
+   notices, stable footer, and the shorter "List" label.
+   Lint, client formatting, root type-check, build, and all 100 client tests pass.
+   Rules and migration code are unchanged by this polish; their earlier checks
+   passed, but were not rerun this session.
+   Next: check the latest UI on both phones, then push, PR, merge, and deploy
+   with separate approvals. Do not repeat the production migration copy.
+   With approval, confirm/finish README "Moving to stores" steps 5-6:
+   delete legacy documents, then remove the legacy rule, update its tests,
+   and deploy the rules. Rerun the release checklist after deploying.
 2. Check `households/home/errors` in the Firebase console for CSP violations
    and other errors from real-world use. If it stays clean until about
    2026-12-06, enforce the CSP by renaming the header in `firebase.json`.
