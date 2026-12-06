@@ -329,19 +329,27 @@ describe('stores', () => {
     await services.updateSelection(storeId, EMPTY_LIST, 'lemons', { type: 'select' })
     expect((await getDoc(doc(one, `${otherPath}/shoppingLists/active`))).data()?.items).toEqual({})
   })
-  it('keeps the pre-stores layout readable but read-only', async () => {
+  it.each([
+    ['sections', 'old'],
+    ['catalog', 'old'],
+    ['shoppingLists', 'active'],
+    ['metadata', 'ordering'],
+  ])('denies reads and writes to legacy %s documents', async (collectionName, documentId) => {
+    const legacyPath = `${householdPath}/${collectionName}/${documentId}`
     await env.withSecurityRulesDisabled(async (context) => {
-      await setDoc(doc(context.firestore(), `${householdPath}/catalog/old`), {
+      await setDoc(doc(context.firestore(), legacyPath), {
         name: 'Old',
         sectionId: 'x',
         sortOrder: 0,
       })
     })
-    await assertSucceeds(getDoc(doc(one, `${householdPath}/catalog/old`)))
-    await assertFails(updateDoc(doc(one, `${householdPath}/catalog/old`), { name: 'New' }))
-    await assertFails(setDoc(doc(one, `${householdPath}/shoppingLists/active`), { items: {} }))
+    await assertFails(getDoc(doc(one, legacyPath)))
+    await assertFails(getDocs(collection(one, `${householdPath}/${collectionName}`)))
+    await assertFails(updateDoc(doc(one, legacyPath), { name: 'New' }))
+    await assertFails(deleteDoc(doc(one, legacyPath)))
+    await assertFails(setDoc(doc(one, `${householdPath}/${collectionName}/new`), { name: 'New' }))
     const outsider = env.authenticatedContext('outsider').firestore()
-    await assertFails(getDoc(doc(outsider, `${householdPath}/catalog/old`)))
+    await assertFails(getDoc(doc(outsider, legacyPath)))
   })
 })
 

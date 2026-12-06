@@ -167,13 +167,6 @@ service cloud.firestore {
           allow delete: if member(householdId) && !existsAfter(storePath(householdId, storeId));
         }
       }
-      // Pre-stores layout. Read-only until scripts/migrateToStores.ts --delete-legacy removes it, so
-      // a phone still running the old version can't save changes that the new version won't see.
-      match /{legacy}/{documentId} {
-        allow read: if member(householdId) &&
-          legacy in ['sections', 'catalog', 'shoppingLists', 'metadata'];
-        allow write: if false;
-      }
       // Write-only client error log (see client/src/services/errorLog.ts). Read it in the console.
       match /errors/{errorId} {
         allow create: if member(householdId) &&
