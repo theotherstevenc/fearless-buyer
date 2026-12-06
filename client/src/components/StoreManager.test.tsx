@@ -23,7 +23,7 @@ beforeEach(() => {
 
 describe('StoreManager', () => {
   it('shows an empty section without an empty reorder list', () => {
-    render(<StoreManager data={fixtureData} isDisabled={false} onClose={vi.fn()} />)
+    render(<StoreManager storeName="Trader Joe's" data={fixtureData} isDisabled={false} onClose={vi.fn()} />)
     const section = screen.getByRole('region', { name: 'Bakery items' })
 
     expect(within(section).getByText('No items here yet.')).toBeInTheDocument()
@@ -33,7 +33,7 @@ describe('StoreManager', () => {
   })
 
   it('requires confirmation before deleting an empty section and respects cancel', async () => {
-    render(<StoreManager data={fixtureData} isDisabled={false} onClose={vi.fn()} />)
+    render(<StoreManager storeName="Trader Joe's" data={fixtureData} isDisabled={false} onClose={vi.fn()} />)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Remove empty section Bakery' }))
     expect(removeEmptySection).not.toHaveBeenCalled()
@@ -43,14 +43,14 @@ describe('StoreManager', () => {
     await user.click(screen.getByRole('button', { name: 'Remove empty section Bakery' }))
     await user.click(screen.getByRole('button', { name: 'Delete section' }))
 
-    expect(removeEmptySection).toHaveBeenCalledExactlyOnceWith(fixtureData.sections[2], 0)
+    expect(removeEmptySection).toHaveBeenCalledExactlyOnceWith('trader-joes', fixtureData.sections[2], 0)
     expect(screen.queryByRole('dialog', { name: 'Delete Bakery?' })).not.toBeInTheDocument()
   })
 
   it('keeps section deletion open with an error if the section changed', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.mocked(removeEmptySection).mockRejectedValueOnce(new Error('Section changed. Please try again.'))
-    render(<StoreManager data={fixtureData} isDisabled={false} onClose={vi.fn()} />)
+    render(<StoreManager storeName="Trader Joe's" data={fixtureData} isDisabled={false} onClose={vi.fn()} />)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Remove empty section Bakery' }))
     await user.click(screen.getByRole('button', { name: 'Delete section' }))
@@ -68,7 +68,7 @@ describe('StoreManager', () => {
       ...fixtureData,
       list: { items: { lemons: { quantity: 1, completed: true } } },
     }
-    render(<StoreManager data={data} isDisabled={false} onClose={vi.fn()} />)
+    render(<StoreManager storeName="Trader Joe's" data={data} isDisabled={false} onClose={vi.fn()} />)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Delete Lemons from catalog' }))
     expect(deleteCatalogItem).not.toHaveBeenCalled()
@@ -78,14 +78,14 @@ describe('StoreManager', () => {
     await user.click(screen.getByRole('button', { name: 'Delete Lemons from catalog' }))
     await user.click(screen.getByRole('button', { name: 'Delete item' }))
 
-    expect(deleteCatalogItem).toHaveBeenCalledExactlyOnceWith('lemons', 0)
+    expect(deleteCatalogItem).toHaveBeenCalledExactlyOnceWith('trader-joes', 'lemons', 0)
     expect(screen.queryByRole('dialog', { name: 'Delete Lemons?' })).not.toBeInTheDocument()
   })
 
   it('keeps the confirmation open with a retryable error when deletion fails', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.mocked(deleteCatalogItem).mockRejectedValueOnce(new Error('Catalog changed. Please try again.'))
-    render(<StoreManager data={fixtureData} isDisabled={false} onClose={vi.fn()} />)
+    render(<StoreManager storeName="Trader Joe's" data={fixtureData} isDisabled={false} onClose={vi.fn()} />)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Delete Lemons from catalog' }))
     await user.click(screen.getByRole('button', { name: 'Delete item' }))
@@ -99,7 +99,7 @@ describe('StoreManager', () => {
   })
 
   it('opens the move dialog for an item and returns to management when Escape dismisses it', async () => {
-    render(<StoreManager data={fixtureData} isDisabled={false} onClose={vi.fn()} />)
+    render(<StoreManager storeName="Trader Joe's" data={fixtureData} isDisabled={false} onClose={vi.fn()} />)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Move Lemons to another section' }))
     expect(screen.getByRole('dialog', { name: 'Move Lemons' })).toBeInTheDocument()
@@ -107,7 +107,7 @@ describe('StoreManager', () => {
     await user.keyboard('{Escape}')
 
     expect(screen.queryByRole('dialog', { name: 'Move Lemons' })).not.toBeInTheDocument()
-    expect(screen.getByRole('dialog', { name: 'Your store, your route' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: "Trader Joe's, your route" })).toBeInTheDocument()
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Move Lemons to another section' })).toHaveFocus(),
     )
@@ -116,7 +116,9 @@ describe('StoreManager', () => {
   it('focuses, highlights, and announces an item once it appears in its new section', async () => {
     const scrollIntoView = vi.fn()
     Element.prototype.scrollIntoView = scrollIntoView
-    const { rerender } = render(<StoreManager data={fixtureData} isDisabled={false} onClose={vi.fn()} />)
+    const { rerender } = render(
+      <StoreManager storeName="Trader Joe's" data={fixtureData} isDisabled={false} onClose={vi.fn()} />,
+    )
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Move Lemons to another section' }))
 
@@ -127,7 +129,7 @@ describe('StoreManager', () => {
         item.id === 'lemons' ? { ...item, sectionId: 'bakery' } : item,
       ),
     }
-    rerender(<StoreManager data={movedData} isDisabled={false} onClose={vi.fn()} />)
+    rerender(<StoreManager storeName="Trader Joe's" data={movedData} isDisabled={false} onClose={vi.fn()} />)
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Move Lemons' })).not.toBeInTheDocument())
     const bakery = screen.getByRole('region', { name: 'Bakery items' })
@@ -139,7 +141,7 @@ describe('StoreManager', () => {
   })
 
   it('renames a section in place in the section list and returns focus to its rename button', async () => {
-    render(<StoreManager data={fixtureData} isDisabled={false} onClose={vi.fn()} />)
+    render(<StoreManager storeName="Trader Joe's" data={fixtureData} isDisabled={false} onClose={vi.fn()} />)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Rename Produce' }))
     const input = screen.getByRole('textbox', { name: 'Rename section Produce' })
@@ -149,6 +151,7 @@ describe('StoreManager', () => {
     await user.type(input, 'Fresh finds{Enter}')
 
     expect(saveSection).toHaveBeenCalledExactlyOnceWith(
+      'trader-joes',
       'Fresh finds',
       fixtureData.sections,
       0,
@@ -160,7 +163,7 @@ describe('StoreManager', () => {
 
   it('cancels an inline rename with Escape without saving or closing the dialog', async () => {
     const onClose = vi.fn()
-    render(<StoreManager data={fixtureData} isDisabled={false} onClose={onClose} />)
+    render(<StoreManager storeName="Trader Joe's" data={fixtureData} isDisabled={false} onClose={onClose} />)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Rename Produce' }))
     await user.type(screen.getByRole('textbox', { name: 'Rename section Produce' }), 'Fresh finds')
@@ -173,7 +176,7 @@ describe('StoreManager', () => {
   })
 
   it('keeps the previous name when an inline rename is left blank', async () => {
-    render(<StoreManager data={fixtureData} isDisabled={false} onClose={vi.fn()} />)
+    render(<StoreManager storeName="Trader Joe's" data={fixtureData} isDisabled={false} onClose={vi.fn()} />)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Rename Lemons' }))
     await user.clear(screen.getByRole('textbox', { name: 'Rename Lemons' }))
@@ -188,7 +191,7 @@ describe('StoreManager', () => {
   it('keeps an inline rename open with an error when saving fails', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.mocked(saveSection).mockRejectedValueOnce(new Error('Store layout changed.'))
-    render(<StoreManager data={fixtureData} isDisabled={false} onClose={vi.fn()} />)
+    render(<StoreManager storeName="Trader Joe's" data={fixtureData} isDisabled={false} onClose={vi.fn()} />)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Rename Produce' }))
     const input = screen.getByRole('textbox', { name: 'Rename section Produce' })
@@ -202,25 +205,40 @@ describe('StoreManager', () => {
   })
 
   it('adds an untitled item from a section header and edits its name in place', async () => {
-    const { rerender } = render(<StoreManager data={fixtureData} isDisabled={false} onClose={vi.fn()} />)
+    const { rerender } = render(
+      <StoreManager storeName="Trader Joe's" data={fixtureData} isDisabled={false} onClose={vi.fn()} />,
+    )
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Add item to Bakery' }))
-    expect(saveCatalogItem).toHaveBeenCalledExactlyOnceWith('Untitled item', 'bakery', fixtureData.catalog, 0)
+    expect(saveCatalogItem).toHaveBeenCalledExactlyOnceWith(
+      'trader-joes',
+      'Untitled item',
+      'bakery',
+      fixtureData.catalog,
+      0,
+    )
 
     const newItem = { id: 'new-item', name: 'Untitled item', sectionId: 'bakery', sortOrder: 0 }
     const data = { ...fixtureData, catalog: [...fixtureData.catalog, newItem], revision: 1 }
-    rerender(<StoreManager data={data} isDisabled={false} onClose={vi.fn()} />)
+    rerender(<StoreManager storeName="Trader Joe's" data={data} isDisabled={false} onClose={vi.fn()} />)
     const input = screen.getByRole('textbox', { name: 'Rename Untitled item' })
     expect(input).toHaveFocus()
 
     await user.keyboard('Sourdough{Enter}')
 
-    expect(saveCatalogItem).toHaveBeenLastCalledWith('Sourdough', 'bakery', data.catalog, 1, newItem)
+    expect(saveCatalogItem).toHaveBeenLastCalledWith(
+      'trader-joes',
+      'Sourdough',
+      'bakery',
+      data.catalog,
+      1,
+      newItem,
+    )
     await waitFor(() => expect(screen.getByRole('button', { name: 'Rename Untitled item' })).toHaveFocus())
   })
 
   it('swaps the rename button for a save button that finishes the inline edit', async () => {
-    render(<StoreManager data={fixtureData} isDisabled={false} onClose={vi.fn()} />)
+    render(<StoreManager storeName="Trader Joe's" data={fixtureData} isDisabled={false} onClose={vi.fn()} />)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Rename Lemons' }))
     expect(screen.queryByRole('button', { name: 'Rename Lemons' })).not.toBeInTheDocument()
@@ -231,6 +249,7 @@ describe('StoreManager', () => {
     await user.click(screen.getByRole('button', { name: 'Save Lemons' }))
 
     expect(saveCatalogItem).toHaveBeenCalledExactlyOnceWith(
+      'trader-joes',
       'Limes',
       'produce',
       fixtureData.catalog,
@@ -242,19 +261,26 @@ describe('StoreManager', () => {
   })
 
   it('adds an untitled section from the sections header and names it in place', async () => {
-    const { rerender } = render(<StoreManager data={fixtureData} isDisabled={false} onClose={vi.fn()} />)
+    const { rerender } = render(
+      <StoreManager storeName="Trader Joe's" data={fixtureData} isDisabled={false} onClose={vi.fn()} />,
+    )
     const user = userEvent.setup()
     expect(screen.getByRole('heading', { name: 'Sections' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Add section' }))
-    expect(saveSection).toHaveBeenCalledExactlyOnceWith('Untitled section', fixtureData.sections, 0)
+    expect(saveSection).toHaveBeenCalledExactlyOnceWith(
+      'trader-joes',
+      'Untitled section',
+      fixtureData.sections,
+      0,
+    )
 
     const newSection = { id: 'new-section', name: 'Untitled section', sortOrder: 3, itemCount: 0 }
     const data = { ...fixtureData, sections: [...fixtureData.sections, newSection], revision: 1 }
-    rerender(<StoreManager data={data} isDisabled={false} onClose={vi.fn()} />)
+    rerender(<StoreManager storeName="Trader Joe's" data={data} isDisabled={false} onClose={vi.fn()} />)
     expect(screen.getByRole('textbox', { name: 'Rename section Untitled section' })).toHaveFocus()
 
     await user.keyboard('Deli{Enter}')
 
-    expect(saveSection).toHaveBeenLastCalledWith('Deli', data.sections, 1, newSection)
+    expect(saveSection).toHaveBeenLastCalledWith('trader-joes', 'Deli', data.sections, 1, newSection)
   })
 })

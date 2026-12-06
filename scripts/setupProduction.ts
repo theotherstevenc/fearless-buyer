@@ -1,5 +1,4 @@
 import { readFile } from 'node:fs/promises'
-import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
 
 import { initializeApp } from 'firebase-admin/app'
@@ -8,11 +7,12 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { z } from 'zod'
 
 import { nameSchema } from '../client/src/schemas/models'
+import { checkHouseholdId, checkTarget, confirm, fail, SetupError, toStoreId } from './adminScript'
 
 const SEED_PATH = new URL('../data/catalogSeed.json', import.meta.url)
 const MAX_BATCH_WRITES = 500
 const USAGE = `Usage:
-  npm run setup:production -- --project <firebase-project-id> --member <email> --member <email> [--household home] [--seed]`
+  npm run setup:production -- --project <firebase-project-id> --member <email> --member <email> [--household home] [--store "Trader Joe's"] [--seed]`
 
 const seedSchema = z.strictObject({
   version: z.literal(1),
@@ -25,18 +25,13 @@ interface Member {
   isNew: boolean
 }
 
-class SetupError extends Error {}
-
-const fail = (message: string): never => {
-  throw new SetupError(message)
-}
-
 const parseOptions = () => {
   try {
     return parseArgs({
       options: {
         project: { type: 'string' },
         household: { type: 'string', default: 'home' },
+        store: { type: 'string', default: "Trader Joe's" },
         member: { type: 'string', multiple: true, default: [] },
         seed: { type: 'boolean', default: false },
       },
@@ -46,29 +41,25 @@ const parseOptions = () => {
   }
 }
 
-const readOptions = (): { projectId: string; householdId: string; emails: string[]; shouldSeed: boolean } => {
+interface Options {
+  projectId: string
+  householdId: string
+  storeName: string
+  storeId: string
+  emails: string[]
+  shouldSeed: boolean
+}
+
+const readOptions = (): Options => {
   const values = parseOptions()
   const projectId = values.project?.trim() || fail(`Missing --project.\n${USAGE}`)
-  const householdId = values.household.trim()
-  if (!/^[A-Za-z0-9_-]{1,100}$/.test(householdId)) fail('Use letters, numbers, - or _ for --household.')
+  const householdId = checkHouseholdId(values.household.trim())
   const emails = values.member.map((email) => z.email().parse(email.trim().toLowerCase()))
   if (emails.length !== 2 || emails[0] === emails[1])
     fail(`Provide exactly two different --member emails.\n${USAGE}`)
-  return { projectId, householdId, emails, shouldSeed: values.seed }
-}
-
-// Rehearsals run against emulators with a demo- project; real runs must never use either.
-const checkTarget = (projectId: string): boolean => {
-  const authEmulator = process.env.FIREBASE_AUTH_EMULATOR_HOST
-  const firestoreEmulator = process.env.FIRESTORE_EMULATOR_HOST
-  if (Boolean(authEmulator) !== Boolean(firestoreEmulator)) {
-    fail('Set both FIREBASE_AUTH_EMULATOR_HOST and FIRESTORE_EMULATOR_HOST, or neither.')
-  }
-  const isRehearsal = Boolean(authEmulator)
-  if (isRehearsal && !projectId.startsWith('demo-')) fail('Emulator rehearsals must use a demo- project ID.')
-  if (!isRehearsal && projectId.startsWith('demo-'))
-    fail('demo- projects are local only. Use the real project ID.')
-  return isRehearsal
+  const storeName = nameSchema.parse(values.store)
+  const storeId = toStoreId(storeName)
+  return { projectId, householdId, storeName, storeId, emails, shouldSeed: values.seed }
 }
 
 const readSeed = async (): Promise<z.infer<typeof seedSchema>> =>
@@ -86,24 +77,15 @@ const findOrCreateMember = async (auth: ReturnType<typeof getAuth>, email: strin
   return { uid: user.uid, email, isNew: true }
 }
 
-const confirm = async (question: string): Promise<string> => {
-  const prompt = createInterface({ input: process.stdin, output: process.stdout })
-  try {
-    return await prompt.question(question)
-  } finally {
-    prompt.close()
-  }
-}
-
 try {
-  const { projectId, householdId, emails, shouldSeed } = readOptions()
+  const { projectId, householdId, storeName, storeId, emails, shouldSeed } = readOptions()
   const isRehearsal = checkTarget(projectId)
   const placeholder = emails.find((email) => /@(example\.(com|org|net)|[^@]+\.test)$/.test(email))
   if (!isRehearsal && placeholder)
     fail(`${placeholder} is a placeholder address. Use the real member emails.`)
   const seed = shouldSeed ? await readSeed() : null
   const seedItemCount = seed?.sections.reduce((total, section) => total + section.items.length, 0) ?? 0
-  const writeCount = 3 + (seed ? seed.sections.length + seedItemCount : 0)
+  const writeCount = 4 + (seed ? seed.sections.length + seedItemCount : 0)
   if (writeCount > MAX_BATCH_WRITES)
     fail(`The seed needs ${writeCount} writes; one batch allows ${MAX_BATCH_WRITES}.`)
 
@@ -118,6 +100,7 @@ try {
   console.log(isRehearsal ? '\nREHEARSAL against local emulators.' : '\nPRODUCTION setup.')
   console.log(`Project:   ${projectId}`)
   console.log(`Household: households/${householdId}`)
+  console.log(`Store:     ${storeName} (stores/${storeId})`)
   console.log(`Members:   ${emails.join(', ')} (existing accounts are reused; passwords are never changed)`)
   console.log(
     seed
@@ -132,11 +115,18 @@ try {
   if (members[0].uid === members[1].uid) fail('Both emails resolved to the same account.')
 
   const batch = db.batch()
+  const store = household.collection('stores').doc(storeId)
   batch.create(household, { memberUids: members.map((member) => member.uid) })
-  batch.create(household.collection('shoppingLists').doc('active'), { items: {} })
-  batch.create(household.collection('metadata').doc('ordering'), { revision: 0 })
+  batch.create(store, {
+    name: storeName,
+    sortOrder: 0,
+    sectionCount: seed?.sections.length ?? 0,
+    updatedAt: FieldValue.serverTimestamp(),
+  })
+  batch.create(store.collection('shoppingLists').doc('active'), { items: {} })
+  batch.create(store.collection('metadata').doc('ordering'), { revision: 0 })
   seed?.sections.forEach((section, sectionOrder) => {
-    const sectionRef = household.collection('sections').doc()
+    const sectionRef = store.collection('sections').doc()
     batch.create(sectionRef, {
       name: section.name,
       sortOrder: sectionOrder,
@@ -144,7 +134,7 @@ try {
       updatedAt: FieldValue.serverTimestamp(),
     })
     section.items.forEach((name, itemOrder) => {
-      batch.create(household.collection('catalog').doc(), {
+      batch.create(store.collection('catalog').doc(), {
         name,
         sectionId: sectionRef.id,
         sortOrder: itemOrder,

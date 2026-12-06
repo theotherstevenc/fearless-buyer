@@ -28,11 +28,11 @@ describe('CatalogTab', () => {
     const { rerender } = render(
       <CatalogTab {...callbacks} data={data} exitingItems={[fixtureData.catalog[1]]} />,
     )
-    expect(screen.getByRole('button', { name: 'Add Lemons to Grocery List' }).closest('li')).toHaveClass(
+    expect(screen.getByRole('button', { name: 'Add Lemons to List' }).closest('li')).toHaveClass(
       'row-exiting',
     )
     rerender(<CatalogTab {...callbacks} data={data} />)
-    expect(screen.queryByRole('button', { name: 'Add Lemons to Grocery List' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add Lemons to List' })).not.toBeInTheDocument()
   })
   it('animates several rows out at once while their selections confirm', () => {
     const callbacks = props()
@@ -53,11 +53,11 @@ describe('CatalogTab', () => {
       />,
     )
     for (const name of ['Lemons', 'Peas']) {
-      expect(screen.getByRole('button', { name: `Add ${name} to Grocery List` }).closest('li')).toHaveClass(
+      expect(screen.getByRole('button', { name: `Add ${name} to List` }).closest('li')).toHaveClass(
         'row-exiting',
       )
     }
-    expect(screen.getByRole('button', { name: 'Add Apples to Grocery List' }).closest('li')).not.toHaveClass(
+    expect(screen.getByRole('button', { name: 'Add Apples to List' }).closest('li')).not.toHaveClass(
       'row-exiting',
     )
   })
@@ -65,7 +65,7 @@ describe('CatalogTab', () => {
     const callbacks = props()
     callbacks.onSelect.mockResolvedValue(false)
     render(<CatalogTab {...callbacks} />)
-    const button = screen.getByRole('button', { name: 'Add Lemons to Grocery List' })
+    const button = screen.getByRole('button', { name: 'Add Lemons to List' })
     await userEvent.click(button)
     expect(button).toHaveFocus()
   })
@@ -77,7 +77,7 @@ describe('CatalogTab', () => {
       return true
     })
     const { rerender } = render(<CatalogTab {...callbacks} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Add Lemons to Grocery List' }))
-    expect(screen.getByRole('button', { name: 'Add Apples to Grocery List' })).toHaveFocus()
+    await userEvent.click(screen.getByRole('button', { name: 'Add Lemons to List' }))
+    expect(screen.getByRole('button', { name: 'Add Apples to List' })).toHaveFocus()
   })
 })

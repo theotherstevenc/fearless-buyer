@@ -2,10 +2,10 @@ import { Plus } from 'lucide-react'
 import { useRef } from 'react'
 
 import { groupGroceries } from '../lib/groceries'
-import type { CatalogItem, HouseholdData } from '../schemas/models'
+import type { CatalogItem, StoreData } from '../schemas/models'
 
 interface CatalogTabProps {
-  data: HouseholdData
+  data: StoreData
   isBusy: boolean
   exitingItems: CatalogItem[]
   onSelect: (item: CatalogItem) => Promise<boolean>
@@ -51,7 +51,7 @@ export const CatalogTab = ({ data, isBusy, exitingItems, onSelect, onManage }: C
                     onClick={(event) => {
                       void handleSelect(item, event.currentTarget)
                     }}
-                    aria-label={`Add ${item.name} to Grocery List`}
+                    aria-label={`Add ${item.name} to List`}
                   >
                     <span className="add-circle">
                       <Plus size={18} aria-hidden="true" />

@@ -15,31 +15,41 @@ Dated session history from before this split is in Git
 ## Status
 
 - v1 is live at https://fearless-buyer.web.app (Firebase project
-  `fearless-buyer`). The household `home` has both members and the 69-item
-  seed catalog.
+  `fearless-buyer`). Multiple stores was deployed from `feat-multiple-stores`:
+  rules, production migration copy, then Hosting. The user confirmed testing
+  on both devices before the latest UI polish. Legacy cleanup is not confirmed.
 - Roadmap: `architecture-review.md` §4, one branch per step.
   - Done: 1 Hygiene (#5), 2 CI (#6), 3 Resilience (#12), 4 Offline (#13),
     5 Docs (#14), 6 Structure (#15), 7 Hardening (#16).
   - Next: 8 As needed.
-- Deployed on 2026-11-29: Firestore rules, then Hosting from `main`. Phones now
-  have the Step 4 offline app shell and update banner, and the Step 7 headers
-  and write-only `errors` log. The CSP is still report-only.
-- The release checklist passed on a phone after that deploy. Real-world use is
-  the next, broader test.
+- Latest header, store picker, and switching feedback refinements are committed
+  locally only; they have not been pushed or deployed.
 - When `firestore.rules` changes, deploy the rules first:
   `firebase deploy --only firestore:rules`, then `npm run build` and
   `firebase deploy --only hosting`.
 
 ## Start next session with
 
-1. Check `households/home/errors` in the Firebase console for CSP violations
+1. Branch `feat-multiple-stores` ([ADR 009](decisions/009-stores-as-scoped-subcollections.md)).
+   Latest polish: storefront switcher, current-store management in the picker,
+   header Add store with immediate inline naming, delayed loading/connection
+   notices, stable footer, and the shorter "List" label.
+   Lint, client formatting, root type-check, build, and all 100 client tests pass.
+   Rules and migration code are unchanged by this polish; their earlier checks
+   passed, but were not rerun this session.
+   Next: check the latest UI on both phones, then push, PR, merge, and deploy
+   with separate approvals. Do not repeat the production migration copy.
+   With approval, confirm/finish README "Moving to stores" steps 5-6:
+   delete legacy documents, then remove the legacy rule, update its tests,
+   and deploy the rules. Rerun the release checklist after deploying.
+2. Check `households/home/errors` in the Firebase console for CSP violations
    and other errors from real-world use. If it stays clean until about
    2026-12-06, enforce the CSP by renaming the header in `firebase.json`.
-2. On `main`, pull, then create a branch per Step 8 item and plan each one when
+3. On `main`, pull, then create a branch per Step 8 item and plan each one when
    you start it. Suggested order: Dependabot majors #8–#11, one PR at a time;
    then an immediate mouse drag on desktop instead of the 300 ms hold; then
    quantity UI, search, and seed import tooling as wanted.
-3. Note any problems found in everyday use as open items.
+4. Note any problems found in everyday use as open items.
 
 ## Release checklist
 
@@ -57,6 +67,11 @@ passed.
       "try again" message and nothing is lost.
 - [ ] **Offline errors:** offline, the header reads "Offline Buyer", and store
       management and New list are disabled. List changes still work.
+- [ ] **Stores:** switch between Trader Joe's and Target online and in airplane
+      mode; each shows its own catalog and list, and the choice survives a
+      reopen. New list clears only the current store. Choose items in one store
+      on one phone while the other phone is in the other store; both sync.
+      Add, rename, and (when empty) delete a store; offline those are disabled.
 - [ ] **Sign out:** online and synced, sign out, then sign back in; data reloads
       from the server. Offline, sign-out keeps the cached data.
 - [ ] **Layout:** the header and tabs condense when scrolling, sticky store
@@ -68,7 +83,8 @@ passed.
       work from a keyboard.
 - [ ] **Dark mode:** switch the system theme while the app is open; it follows.
 - [ ] **VoiceOver:** tabs, checkboxes, row actions, dialogs, and the connection
-      announcements read sensibly in a logical order.
+      announcements read sensibly in a logical order. The store switch reads
+      "Switch store. Current store: …".
 
 ## Open items
 

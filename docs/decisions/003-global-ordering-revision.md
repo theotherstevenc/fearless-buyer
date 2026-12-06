@@ -2,6 +2,9 @@
 
 **Status:** Accepted (2026-11-22)
 
+Since [ADR 009](009-stores-as-scoped-subcollections.md), each store has its own
+`metadata/ordering` revision; "global" now means global within a store.
+
 ## Context
 
 Reordering rewrites `sortOrder` on many sections or items at once, based on the

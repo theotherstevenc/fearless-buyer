@@ -12,41 +12,75 @@ service cloud.firestore {
     function validText(value, minSize, maxSize) {
       return value is string && value.size() >= minSize && value.size() <= maxSize;
     }
-    function catalogPath(householdId, itemId) {
-      return /databases/$(database)/documents/households/$(householdId)/catalog/$(itemId);
+    function storePath(householdId, storeId) {
+      return /databases/$(database)/documents/households/$(householdId)/stores/$(storeId);
     }
-    function sectionPath(householdId, sectionId) {
-      return /databases/$(database)/documents/households/$(householdId)/sections/$(sectionId);
+    function catalogPath(householdId, storeId, itemId) {
+      return /databases/$(database)/documents/households/$(householdId)/stores/$(storeId)/catalog/$(itemId);
     }
-    function validSelection(householdId, items, itemId) {
+    function sectionPath(householdId, storeId, sectionId) {
+      return /databases/$(database)/documents/households/$(householdId)/stores/$(storeId)/sections/$(sectionId);
+    }
+    function listPath(householdId, storeId) {
+      return /databases/$(database)/documents/households/$(householdId)/stores/$(storeId)/shoppingLists/active;
+    }
+    function orderPath(householdId, storeId) {
+      return /databases/$(database)/documents/households/$(householdId)/stores/$(storeId)/metadata/ordering;
+    }
+    function validStore(data) {
+      return data.keys().hasOnly(['name', 'sortOrder', 'sectionCount', 'lastSectionId', 'updatedAt']) &&
+        validName(data.name) && data.sortOrder is int && data.sortOrder >= 0 &&
+        data.sectionCount is int && data.sectionCount >= 0;
+    }
+    // A store's sectionCount may only move by one, and only alongside creating or deleting that
+    // section in the same write. It lets the rules require an empty store before deleting it.
+    function validSectionCountChange(householdId, storeId) {
+      let data = request.resource.data;
+      let path = sectionPath(householdId, storeId, data.lastSectionId);
+      return data.lastSectionId is string && (
+        (data.sectionCount == resource.data.sectionCount + 1 && !exists(path) && existsAfter(path)) ||
+        (data.sectionCount == resource.data.sectionCount - 1 && exists(path) && !existsAfter(path))
+      );
+    }
+    function sectionCountIncreased(householdId, storeId, sectionId) {
+      let path = storePath(householdId, storeId);
+      return getAfter(path).data.sectionCount == get(path).data.sectionCount + 1 &&
+        getAfter(path).data.lastSectionId == sectionId;
+    }
+    function sectionCountDecreased(householdId, storeId, sectionId) {
+      let path = storePath(householdId, storeId);
+      return getAfter(path).data.sectionCount == get(path).data.sectionCount - 1 &&
+        getAfter(path).data.lastSectionId == sectionId;
+    }
+    function validSelection(householdId, storeId, items, itemId) {
       return items[itemId] is map &&
         items[itemId].keys().hasOnly(['quantity', 'completed']) &&
         items[itemId].keys().hasAll(['quantity', 'completed']) &&
         items[itemId].quantity is int && items[itemId].quantity > 0 &&
         items[itemId].completed is bool &&
-        exists(catalogPath(householdId, itemId));
+        exists(catalogPath(householdId, storeId, itemId));
     }
-    function validListCreate(householdId) {
+    function validListCreate(householdId, storeId) {
       let items = request.resource.data.items;
       return items.size() == 0 ||
-        (items.size() == 1 && validSelection(householdId, items, items.keys()[0]));
+        (items.size() == 1 && validSelection(householdId, storeId, items, items.keys()[0]));
     }
-    function validListUpdate(householdId) {
+    function validListUpdate(householdId, storeId) {
       let items = request.resource.data.items;
       let changed = items.diff(resource.data.items).affectedKeys();
       let itemId = request.resource.data.get('changedItemId', '');
       return items.size() == 0 || changed.size() == 0 ||
         (itemId is string && itemId.size() > 0 && changed.hasOnly([itemId]) &&
-          (!(itemId in items) || validSelection(householdId, items, itemId)));
+          (!(itemId in items) || validSelection(householdId, storeId, items, itemId)));
     }
     function validSection(data) {
       return data.keys().hasOnly(['name', 'sortOrder', 'itemCount', 'lastItemId', 'updatedAt']) &&
         validName(data.name) && data.sortOrder is int && data.sortOrder >= 0 &&
         data.itemCount is int && data.itemCount >= 0;
     }
-    function validCountChange(householdId, sectionId) {
+    function validCountChange(householdId, storeId, sectionId) {
       let data = request.resource.data;
-      let path = catalogPath(householdId, data.lastItemId);
+      let path = catalogPath(householdId, storeId, data.lastItemId);
       return data.lastItemId is string && (
         (data.itemCount == resource.data.itemCount + 1 &&
           (!exists(path) || get(path).data.sectionId != sectionId) &&
@@ -56,54 +90,89 @@ service cloud.firestore {
           (!existsAfter(path) || getAfter(path).data.sectionId != sectionId))
       );
     }
-    function validCatalog(data, householdId) {
+    function validCatalog(data, householdId, storeId) {
       return data.keys().hasOnly(['name', 'sectionId', 'sortOrder', 'updatedAt']) &&
         validName(data.name) && data.sortOrder is int && data.sortOrder >= 0 &&
-        data.sectionId is string && existsAfter(sectionPath(householdId, data.sectionId));
+        data.sectionId is string && existsAfter(sectionPath(householdId, storeId, data.sectionId));
     }
-    function countIncreased(householdId, sectionId, itemId) {
-      let path = sectionPath(householdId, sectionId);
+    function countIncreased(householdId, storeId, sectionId, itemId) {
+      let path = sectionPath(householdId, storeId, sectionId);
       return getAfter(path).data.itemCount == get(path).data.itemCount + 1 &&
         getAfter(path).data.lastItemId == itemId;
     }
-    function countDecreased(householdId, sectionId, itemId) {
-      let path = sectionPath(householdId, sectionId);
+    function countDecreased(householdId, storeId, sectionId, itemId) {
+      let path = sectionPath(householdId, storeId, sectionId);
       return getAfter(path).data.itemCount == get(path).data.itemCount - 1 &&
         getAfter(path).data.lastItemId == itemId;
     }
     match /households/{householdId} {
       allow read: if member(householdId);
       allow write: if false;
-      match /sections/{sectionId} {
+      match /stores/{storeId} {
         allow read: if member(householdId);
-        allow create: if member(householdId) &&
-          validSection(request.resource.data) && request.resource.data.itemCount == 0;
-        allow update: if member(householdId) && validSection(request.resource.data) &&
-          (request.resource.data.itemCount == resource.data.itemCount ||
-            validCountChange(householdId, sectionId));
-        allow delete: if member(householdId) && resource.data.itemCount == 0;
+        // A new store is created together with its empty list and ordering record.
+        allow create: if member(householdId) && validStore(request.resource.data) &&
+          request.resource.data.sectionCount == 0 &&
+          existsAfter(listPath(householdId, storeId)) && existsAfter(orderPath(householdId, storeId));
+        allow update: if member(householdId) && validStore(request.resource.data) &&
+          (request.resource.data.sectionCount == resource.data.sectionCount ||
+            validSectionCountChange(householdId, storeId));
+        // Only an empty store can be deleted, and its list and ordering record go with it.
+        allow delete: if member(householdId) && resource.data.sectionCount == 0 &&
+          !existsAfter(listPath(householdId, storeId)) && !existsAfter(orderPath(householdId, storeId));
+
+        match /sections/{sectionId} {
+          allow read: if member(householdId);
+          allow create: if member(householdId) &&
+            validSection(request.resource.data) && request.resource.data.itemCount == 0 &&
+            sectionCountIncreased(householdId, storeId, sectionId);
+          allow update: if member(householdId) && validSection(request.resource.data) &&
+            (request.resource.data.itemCount == resource.data.itemCount ||
+              validCountChange(householdId, storeId, sectionId));
+          allow delete: if member(householdId) && resource.data.itemCount == 0 &&
+            sectionCountDecreased(householdId, storeId, sectionId);
+        }
+        match /catalog/{itemId} {
+          allow read: if member(householdId);
+          allow create: if member(householdId) &&
+            validCatalog(request.resource.data, householdId, storeId) &&
+            countIncreased(householdId, storeId, request.resource.data.sectionId, itemId);
+          allow update: if member(householdId) &&
+            validCatalog(request.resource.data, householdId, storeId) &&
+            (request.resource.data.sectionId == resource.data.sectionId ||
+              (countIncreased(householdId, storeId, request.resource.data.sectionId, itemId) &&
+                countDecreased(householdId, storeId, resource.data.sectionId, itemId)));
+          allow delete: if member(householdId) &&
+            countDecreased(householdId, storeId, resource.data.sectionId, itemId) &&
+            !(itemId in getAfter(listPath(householdId, storeId)).data.items);
+        }
+        match /shoppingLists/active {
+          allow read: if member(householdId);
+          allow create: if member(householdId) && existsAfter(storePath(householdId, storeId)) &&
+            request.resource.data.keys().hasOnly(['items', 'changedItemId']) &&
+            request.resource.data.items is map && validListCreate(householdId, storeId);
+          allow update: if member(householdId) &&
+            request.resource.data.keys().hasOnly(['items', 'changedItemId']) &&
+            request.resource.data.items is map && validListUpdate(householdId, storeId);
+          allow delete: if member(householdId) && !existsAfter(storePath(householdId, storeId));
+        }
+        match /metadata/ordering {
+          allow read: if member(householdId);
+          allow create: if member(householdId) && existsAfter(storePath(householdId, storeId)) &&
+            request.resource.data.keys().hasOnly(['revision']) && request.resource.data.revision == 0;
+          allow update: if member(householdId) &&
+            request.resource.data.keys().hasOnly(['revision']) &&
+            request.resource.data.revision is int &&
+            request.resource.data.revision == resource.data.revision + 1;
+          allow delete: if member(householdId) && !existsAfter(storePath(householdId, storeId));
+        }
       }
-      match /catalog/{itemId} {
-        allow read: if member(householdId);
-        allow create: if member(householdId) && validCatalog(request.resource.data, householdId) &&
-          countIncreased(householdId, request.resource.data.sectionId, itemId);
-        allow update: if member(householdId) && validCatalog(request.resource.data, householdId) &&
-          (request.resource.data.sectionId == resource.data.sectionId ||
-            (countIncreased(householdId, request.resource.data.sectionId, itemId) &&
-              countDecreased(householdId, resource.data.sectionId, itemId)));
-        allow delete: if member(householdId) &&
-          countDecreased(householdId, resource.data.sectionId, itemId) &&
-          !(itemId in getAfter(/databases/$(database)/documents/households/$(householdId)/shoppingLists/active).data.items);
-      }
-      match /shoppingLists/active {
-        allow read: if member(householdId);
-        allow create: if member(householdId) &&
-          request.resource.data.keys().hasOnly(['items', 'changedItemId']) &&
-          request.resource.data.items is map && validListCreate(householdId);
-        allow update: if member(householdId) &&
-          request.resource.data.keys().hasOnly(['items', 'changedItemId']) &&
-          request.resource.data.items is map && validListUpdate(householdId);
-        allow delete: if false;
+      // Pre-stores layout. Read-only until scripts/migrateToStores.ts --delete-legacy removes it, so
+      // a phone still running the old version can't save changes that the new version won't see.
+      match /{legacy}/{documentId} {
+        allow read: if member(householdId) &&
+          legacy in ['sections', 'catalog', 'shoppingLists', 'metadata'];
+        allow write: if false;
       }
       // Write-only client error log (see client/src/services/errorLog.ts). Read it in the console.
       match /errors/{errorId} {
@@ -117,16 +186,6 @@ service cloud.firestore {
           request.resource.data.uid == request.auth.uid &&
           request.resource.data.createdAt == request.time;
         allow read, update, delete: if false;
-      }
-      match /metadata/ordering {
-        allow read: if member(householdId);
-        allow create: if member(householdId) &&
-          request.resource.data.keys().hasOnly(['revision']) && request.resource.data.revision == 0;
-        allow update: if member(householdId) &&
-          request.resource.data.keys().hasOnly(['revision']) &&
-          request.resource.data.revision is int &&
-          request.resource.data.revision == resource.data.revision + 1;
-        allow delete: if false;
       }
     }
     match /{document=**} {

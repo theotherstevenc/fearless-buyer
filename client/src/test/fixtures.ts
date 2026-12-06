@@ -1,6 +1,7 @@
-import type { HouseholdData } from '../schemas/models'
+import type { StoreData } from '../schemas/models'
 
-export const fixtureData: HouseholdData = {
+export const fixtureData: StoreData = {
+  storeId: 'trader-joes',
   sections: [
     { id: 'frozen', name: 'Frozen', sortOrder: 1, itemCount: 1 },
     { id: 'produce', name: 'Produce', sortOrder: 0, itemCount: 2 },

@@ -17,42 +17,49 @@ the reasons behind the main choices are in [`decisions/`](decisions/).
 
 ## Module map (`client/src/`)
 
-| Path                           | Role                                                                                                                                                                                                                                      |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `main.tsx`                     | Starts error capture, then mounts the app inside `ErrorBoundary` and `AuthProvider`                                                                                                                                                       |
-| `App.tsx`                      | Auth gate, header, tabs, connection state, sign-out, and the store manager entry point                                                                                                                                                    |
-| `lib/firebase.ts`              | SDK setup, persistent multi-tab Firestore cache, emulator wiring, and the production config guard                                                                                                                                         |
-| `lib/groceries.ts`             | Pure helpers: `sortSections`, catalog/list projection, list changes, `StaleRevisionError`, and `getErrorMessage`                                                                                                                          |
-| `lib/reportError.ts`           | `reportError(context, error)`: logs to the console and forwards to the error log once it is installed                                                                                                                                     |
-| `schemas/models.ts`            | Zod schemas for every Firestore document and form; TypeScript types come from `z.infer`                                                                                                                                                   |
-| `services/groceries.ts`        | All Firestore writes ([ADR 002](decisions/002-plain-writes-for-list-changes.md), [ADR 006](decisions/006-services-as-module-singletons.md))                                                                                               |
-| `services/session.ts`          | `signOutOfDevice`: sign out, and clear the local cache once changes have synced                                                                                                                                                           |
-| `services/errorLog.ts`         | `startErrorCapture`: sends reported errors, uncaught errors, and CSP violations to `errors` ([ADR 008](decisions/008-write-only-error-log.md))                                                                                            |
-| `hooks/useHousehold.ts`        | Live listeners for the household, sections, catalog, list, and ordering; per-document validation                                                                                                                                          |
-| `hooks/useConnectivity.ts`     | Browser online/offline state                                                                                                                                                                                                              |
-| `hooks/useConfirmThenClose.ts` | "✓ Moved"/"✓ Added" confirmation, then the exit animation                                                                                                                                                                                 |
-| `hooks/useOperation.ts`        | Busy, error, and logging for user-triggered saves (`run`, `fail`, `clearError`)                                                                                                                                                           |
-| `hooks/useIsScrolledDown.ts`   | Condensing app bar, with hysteresis                                                                                                                                                                                                       |
-| `context/`                     | Auth provider, context value, and the guarded `useAuth` hook                                                                                                                                                                              |
-| `components/`                  | `AppHeader`, `CatalogTab`, `GroceryListTab`, `StoreManager` (with `SectionList`, `SectionItems`, `SortableRows`, `SectionPicker`, `MoveItemDialog`), `ItemEditor`, `ConfirmDialog`, `Modal`, `LoginPage`, `UpdatePrompt`, `ErrorBoundary` |
+| Path                           | Role                                                                                                                                                                                                                                                     |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main.tsx`                     | Starts error capture, then mounts the app inside `ErrorBoundary` and `AuthProvider`                                                                                                                                                                      |
+| `App.tsx`                      | Auth gate, header, store switching, tabs, connection state, sign-out, and the store manager entry point                                                                                                                                                  |
+| `lib/firebase.ts`              | SDK setup, persistent multi-tab Firestore cache, emulator wiring, and the production config guard                                                                                                                                                        |
+| `lib/groceries.ts`             | Pure helpers: `sortSections`, catalog/list projection, list changes, `StaleRevisionError`, and `getErrorMessage`                                                                                                                                         |
+| `lib/reportError.ts`           | `reportError(context, error)`: logs to the console and forwards to the error log once it is installed                                                                                                                                                    |
+| `schemas/models.ts`            | Zod schemas for every Firestore document and form; TypeScript types come from `z.infer`                                                                                                                                                                  |
+| `services/groceries.ts`        | All Firestore writes ([ADR 002](decisions/002-plain-writes-for-list-changes.md), [ADR 006](decisions/006-services-as-module-singletons.md))                                                                                                              |
+| `services/stores.ts`           | `createStore`, `renameStore`, `deleteEmptyStore` ([ADR 009](decisions/009-stores-as-scoped-subcollections.md))                                                                                                                                           |
+| `services/session.ts`          | `signOutOfDevice`: sign out, and clear the local cache and remembered store once changes have synced                                                                                                                                                     |
+| `services/errorLog.ts`         | `startErrorCapture`: sends reported errors, uncaught errors, and CSP violations to `errors` ([ADR 008](decisions/008-write-only-error-log.md))                                                                                                           |
+| `hooks/useStores.ts`           | Household membership check and the live, validated list of stores                                                                                                                                                                                        |
+| `hooks/useCurrentStore.ts`     | The selected store: saved per device (`lib/storeSelection.ts`), falling back to the first store                                                                                                                                                          |
+| `hooks/useStoreData.ts`        | Live listeners for one store's sections, catalog, list, and ordering; per-document validation                                                                                                                                                            |
+| `hooks/useConnectivity.ts`     | Browser online/offline state                                                                                                                                                                                                                             |
+| `hooks/useConfirmThenClose.ts` | "✓ Moved"/"✓ Added" confirmation, then the exit animation                                                                                                                                                                                                |
+| `hooks/useOperation.ts`        | Busy, error, and logging for user-triggered saves (`run`, `fail`, `clearError`)                                                                                                                                                                          |
+| `hooks/useIsScrolledDown.ts`   | Condensing app bar, with hysteresis                                                                                                                                                                                                                      |
+| `context/`                     | Auth provider, context value, and the guarded `useAuth` hook                                                                                                                                                                                             |
+| `components/`                  | `AppHeader`, `StorePicker`, `CatalogTab`, `GroceryListTab`, `StoreManager` (with `SectionList`, `SectionItems`, `SortableRows`, `SectionPicker`, `MoveItemDialog`), `ItemEditor`, `ConfirmDialog`, `Modal`, `LoginPage`, `UpdatePrompt`, `ErrorBoundary` |
 
 Outside `client/`: `firestore.rules`, the rules tests in `tests/`,
 `scripts/setupLocal.ts` and `scripts/setupProduction.ts` (Admin SDK
-provisioning), and `data/catalogSeed.json`.
+provisioning), `scripts/migrateToStores.ts` (the one-time move into stores),
+shared helpers in `scripts/adminScript.ts`, and `data/catalogSeed.json`.
 
 ## Firestore model
 
 Everything lives under one provisioned household, `households/{householdId}`
-(`VITE_HOUSEHOLD_ID`, default `home`).
+(`VITE_HOUSEHOLD_ID`, default `home`). Each store's data lives under
+`…/stores/{storeId}` ([ADR 009](decisions/009-stores-as-scoped-subcollections.md));
+below, `…` stands for `households/{id}/stores/{storeId}`.
 
-| Document                 | Contents                                                                                                                                            |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `households/{id}`        | `memberUids` (the two Auth UIDs). Clients can read it but never write it.                                                                           |
-| `…/sections/{sectionId}` | `name`, `sortOrder`, `itemCount`, `lastItemId`, `updatedAt`                                                                                         |
-| `…/catalog/{itemId}`     | `name`, `sectionId`, `sortOrder`, `updatedAt`                                                                                                       |
-| `…/shoppingLists/active` | `items`: a map of catalog item ID → `{ quantity: 1, completed }`, plus `changedItemId` ([ADR 001](decisions/001-single-active-list-document.md))    |
-| `…/metadata/ordering`    | `revision`, the management conflict check ([ADR 003](decisions/003-global-ordering-revision.md))                                                    |
-| `…/errors/{autoId}`      | Client error reports: `context`, `message`, `stack`, `userAgent`, `uid`, `createdAt`. Write-only ([ADR 008](decisions/008-write-only-error-log.md)) |
+| Document                           | Contents                                                                                                                                            |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `households/{id}`                  | `memberUids` (the two Auth UIDs). Clients can read it but never write it.                                                                           |
+| `households/{id}/stores/{storeId}` | `name`, `sortOrder`, `sectionCount`, `lastSectionId`, `updatedAt`. Scripts use a name slug as the ID (`trader-joes`); the app uses auto IDs         |
+| `…/sections/{sectionId}`           | `name`, `sortOrder`, `itemCount`, `lastItemId`, `updatedAt`                                                                                         |
+| `…/catalog/{itemId}`               | `name`, `sectionId`, `sortOrder`, `updatedAt`                                                                                                       |
+| `…/shoppingLists/active`           | `items`: a map of catalog item ID → `{ quantity: 1, completed }`, plus `changedItemId` ([ADR 001](decisions/001-single-active-list-document.md))    |
+| `…/metadata/ordering`              | `revision`, the management conflict check ([ADR 003](decisions/003-global-ordering-revision.md))                                                    |
+| `households/{id}/errors/{autoId}`  | Client error reports: `context`, `message`, `stack`, `userAgent`, `uid`, `createdAt`. Write-only ([ADR 008](decisions/008-write-only-error-log.md)) |
 
 - IDs are permanent; position is only `sortOrder`. Rows are sorted by section
   order, then item order, then ID as a tie-breaker.
@@ -61,6 +68,11 @@ Everything lives under one provisioned household, `households/{householdId}`
   Catalog tab when it has a list entry, whether or not it's checked.
 - `itemCount` and `lastItemId` on a section let the rules check that every item
   create, move, or delete updates the section's count in the same write.
+  `sectionCount` and `lastSectionId` on a store do the same for sections, so
+  the rules can require an empty store before deleting it.
+- Until the old documents are deleted, the v1 paths directly under the
+  household are readable but not writable, so an outdated phone's writes are
+  rejected instead of diverging.
 
 ## Writes
 
@@ -72,12 +84,15 @@ Everything lives under one provisioned household, `households/{householdId}`
   applies them locally right away, queues them while offline, and rolls them
   back if the rules reject them. They don't block other controls.
 - **Everything else** (`resetList`, `saveSection`, `saveCatalogItem`,
-  `reorder`, `removeEmptySection`, `deleteCatalogItem`) runs in a transaction.
+  `reorder`, `removeEmptySection`, `deleteCatalogItem`, and the store changes in
+  `services/stores.ts`) runs in a transaction. Store changes don't use the
+  ordering revision.
   These need a connection, so the UI disables them while offline, connecting,
   busy, or showing cached data.
 
-Every management transaction calls `checkRevision`, which reads
-`metadata/ordering.revision` and throws `StaleRevisionError` if it doesn't match
+Every service takes the `storeId` first and builds its references with
+`getStoreRefs(storeId)`. Every management transaction calls `checkRevision`,
+which reads that store's `metadata/ordering.revision` and throws `StaleRevisionError` if it doesn't match
 the revision the user was looking at, and then writes `revision + 1`.
 **This is a client convention.** The rules only check that the revision goes
 up by exactly one; they don't require structural writes to bump it. Any new
@@ -95,6 +110,9 @@ management write must follow the same pattern
   - section references and `itemCount` changes
   - single-entry list updates, checked against `changedItemId`
   - the empty-list reset
+  - store creation and deletion together with the store's list and ordering
+    documents, and `sectionCount` changes
+  - references that stay within one store
   - revision increments
 - Members can create error reports but nobody can read, change, or delete them
   from a client. A report must carry the writer's own `uid`, the server time,
@@ -103,12 +121,15 @@ management write must follow the same pattern
   write and the item to have no list entry.
 - `tests/firestore.test.ts` covers these rules against the emulator: access,
   invalid writes, section integrity, concurrent edits, deletion races, reset,
-  and the error log.
+  stores and cross-store isolation, the read-only v1 paths, and the error log.
 
 ## Sync, offline, and errors
 
-- `useHousehold` subscribes only after sign-in and unsubscribes on sign-out or
-  unmount. It reports loading, empty, denied, and error states separately.
+- `useStores` subscribes only after sign-in and unsubscribes on sign-out or
+  unmount. `useStoreData` subscribes to the current store and resubscribes when
+  it changes; `App` shows a store's data only once it matches the current store,
+  and resets the tab, notices, and animations on a switch. Both report loading,
+  denied, and error states separately.
 - Each document is validated with `safeParse`. Invalid rows are hidden and
   counted (`invalidCount`). The UI warns about them and pauses store
   management, because management writes rebuild orders from the rows the client
@@ -170,11 +191,12 @@ management write must follow the same pattern
 ## Known limits
 
 - The single list document has Firestore's 1 MiB size limit and roughly one
-  write per second. That suits two people and one store, not large inventories.
+  write per second, per store. That suits two people and a few stores, not
+  large inventories.
 - If both members choose the same item at almost the same moment, the later
   write can clear its checkmark (accepted).
 - The error log has no retention or alerting. Check it after deploys and delete
   old reports in the console.
-- One global ordering revision means two people editing the store layout at
+- One ordering revision per store means two people editing the store layout at
   once see a "try again" message. Finer-grained revisions are worth it only if
   that becomes a real nuisance.

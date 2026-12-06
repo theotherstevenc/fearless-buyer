@@ -3,13 +3,13 @@ import { useState } from 'react'
 import { useConfirmThenClose } from '../hooks/useConfirmThenClose'
 import { useOperation } from '../hooks/useOperation'
 import { sortSections } from '../lib/groceries'
-import type { CatalogItem, HouseholdData, Section } from '../schemas/models'
+import type { CatalogItem, StoreData, Section } from '../schemas/models'
 import { saveCatalogItem } from '../services/groceries'
 import { Modal } from './Modal'
 import { SectionPicker } from './SectionPicker'
 
 interface MoveItemDialogProps {
-  data: HouseholdData
+  data: StoreData
   item: CatalogItem
   onMoved: (section: Section) => void
   onClose: () => void
@@ -24,7 +24,7 @@ export const MoveItemDialog = ({ data, item, onMoved, onClose }: MoveItemDialogP
   const handlePick = async (section: Section) => {
     setPendingSectionId(section.id)
     const isMoved = await run(async () => {
-      await saveCatalogItem(item.name, section.id, data.catalog, data.revision, item)
+      await saveCatalogItem(data.storeId, item.name, section.id, data.catalog, data.revision, item)
     }, 'Moving item failed')
     if (!isMoved) {
       setPendingSectionId(undefined)
