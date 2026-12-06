@@ -7,7 +7,8 @@ and keep it under about 100 lines. Durable knowledge lives elsewhere:
 - [`architecture.md`](architecture.md): how it's built
 - [`decisions/`](decisions/): why, as short ADRs
 - [`architecture-review.md`](architecture-review.md): the review and the roadmap
-- [`../README.md`](../README.md): setup, development, validation, and deploying
+- [`../README.md`](../README.md): setup, development, validation, and routine releases
+- [`deploying.md`](deploying.md): new project setup, production setup, and the stores migration
 
 Dated session history from before this split is in Git
 (`git log --follow docs/handoff.md`).
