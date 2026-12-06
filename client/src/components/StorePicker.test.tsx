@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -76,7 +76,12 @@ describe('StorePicker', () => {
   it('creates an untitled store and edits it once the live store list arrives', async () => {
     const user = userEvent.setup()
     const { onSelect, onClose, rerenderStores } = renderPicker()
+    let finishCreate = (_id: string) => {}
+    vi.mocked(createStore).mockReturnValueOnce(new Promise((resolve) => (finishCreate = resolve)))
     await user.click(screen.getByRole('button', { name: 'Add store' }))
+    // iOS only opens the keyboard for a field focused during the tap.
+    expect(document.activeElement).toBeInstanceOf(HTMLInputElement)
+    await act(async () => finishCreate('costco'))
 
     expect(createStore).toHaveBeenCalledExactlyOnceWith('Untitled store', stores)
     expect(onSelect).toHaveBeenCalledExactlyOnceWith('costco')
@@ -108,6 +113,7 @@ describe('StorePicker', () => {
     expect(onSelect).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'Add store' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Add store' })).toHaveFocus()
     log.mockRestore()
   })
 

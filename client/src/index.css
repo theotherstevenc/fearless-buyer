@@ -359,6 +359,10 @@
   .inline-name-input {
     @apply min-h-11 px-2 py-1.5;
   }
+  /* Keeps the shared 16px input text, so focusing it doesn't zoom iOS. */
+  .keyboard-proxy {
+    @apply sr-only;
+  }
   /* Keeps keyboard-focused rows from being hidden beneath the sticky heading. */
   .manage-section .manage-row {
     scroll-margin-top: 4.75rem;
