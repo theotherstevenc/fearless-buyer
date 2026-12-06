@@ -3,6 +3,8 @@ import { X } from 'lucide-react'
 import { useId, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
 
+import { useVisualViewport } from '../hooks/useVisualViewport'
+
 interface ModalProps {
   title: string
   description?: string
@@ -32,6 +34,7 @@ export const Modal = ({
 }: ModalProps) => {
   const descriptionId = useId()
   const returnFocusRef = useRef<HTMLElement | null>(null)
+  useVisualViewport(isOpen)
   return (
     <Dialog.Root
       open={isOpen}
