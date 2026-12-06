@@ -45,4 +45,4 @@ path helpers are scoped to one store, so references never cross stores.
 - Creating or deleting a section also writes the store document.
 - Releasing this needs an ordered deploy: rules, then the migration, then
   Hosting, and only after both phones update, deleting the old documents and
-  the legacy rules (see the README).
+  the legacy rules (see [`../deploying.md`](../deploying.md)).
