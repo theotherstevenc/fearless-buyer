@@ -36,6 +36,7 @@ the reasons behind the main choices are in [`decisions/`](decisions/).
 | `hooks/useConfirmThenClose.ts` | "✓ Moved"/"✓ Added" confirmation, then the exit animation                                                                                                                                                                                                |
 | `hooks/useOperation.ts`        | Busy, error, and logging for user-triggered saves (`run`, `fail`, `clearError`)                                                                                                                                                                          |
 | `hooks/useIsScrolledDown.ts`   | Condensing app bar, with hysteresis                                                                                                                                                                                                                      |
+| `hooks/useVisualViewport.ts`   | Fits open dialogs to the visible area above the iOS keyboard                                                                                                                                                                                             |
 | `context/`                     | Auth provider, context value, and the guarded `useAuth` hook                                                                                                                                                                                             |
 | `components/`                  | `AppHeader`, `StorePicker`, `CatalogTab`, `GroceryListTab`, `StoreManager` (with `SectionList`, `SectionItems`, `SortableRows`, `SectionPicker`, `MoveItemDialog`), `ItemEditor`, `ConfirmDialog`, `Modal`, `LoginPage`, `UpdatePrompt`, `ErrorBoundary` |
 
@@ -121,7 +122,8 @@ management write must follow the same pattern
   write and the item to have no list entry.
 - `tests/firestore.test.ts` covers these rules against the emulator: access,
   invalid writes, section integrity, concurrent edits, deletion races, reset,
-  stores and cross-store isolation, the read-only v1 paths, and the error log.
+  stores and cross-store isolation, denied reads and writes to the retired
+  v1 paths, and the error log.
 
 ## Sync, offline, and errors
 

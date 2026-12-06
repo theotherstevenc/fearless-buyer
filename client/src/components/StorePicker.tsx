@@ -22,6 +22,7 @@ interface StorePickerProps {
 
 const RENAME_FORM_ID = 'store-rename-form'
 const UNTITLED_STORE_NAME = 'Untitled store'
+const ADD_STORE_BUTTON_ID = 'add-store-button'
 
 /** Switches between stores, and adds, renames, or deletes them. */
 export const StorePicker = ({
@@ -38,6 +39,7 @@ export const StorePicker = ({
   const [pendingFocusId, setPendingFocusId] = useState<string | undefined>()
   const [deletingStore, setDeletingStore] = useState<Store | undefined>()
   const editingRowRef = useRef<HTMLLIElement>(null)
+  const keyboardProxyRef = useRef<HTMLInputElement>(null)
   const visibleEditingId = stores.find((store) => store.id === editingId)?.id
   const isDisabled = isAdminDisabled || isBusy
   useEffect(() => {
@@ -50,6 +52,10 @@ export const StorePicker = ({
   }, [pendingFocusId])
 
   const handleAdd = async () => {
+    // iOS opens the keyboard only for focus inside the tap itself, and the name field appears
+    // after the store is saved. Focusing this field now opens the keyboard, and it stays open
+    // when the name field takes focus.
+    keyboardProxyRef.current?.focus()
     let newStoreId = ''
     const isSaved = await run(async () => {
       newStoreId = await createStore(UNTITLED_STORE_NAME, stores)
@@ -57,6 +63,8 @@ export const StorePicker = ({
     if (isSaved) {
       onSelect(newStoreId)
       setEditingId(newStoreId)
+    } else {
+      setPendingFocusId(ADD_STORE_BUTTON_ID)
     }
   }
   const handleDelete = async () => {
@@ -74,6 +82,7 @@ export const StorePicker = ({
       isTitleHidden
       headerAction={
         <button
+          id={ADD_STORE_BUTTON_ID}
           type="button"
           className="button-quiet flex items-center gap-2"
           disabled={isDisabled}
@@ -88,6 +97,14 @@ export const StorePicker = ({
       }}
     >
       <div className={`store-picker space-y-5 ${isBusy ? 'is-saving' : ''}`} aria-busy={isBusy}>
+        <input
+          ref={keyboardProxyRef}
+          className="keyboard-proxy"
+          tabIndex={-1}
+          aria-hidden="true"
+          autoComplete="off"
+          data-1p-ignore
+        />
         {isAdminDisabled && (
           <p className="text-sm text-muted">Adding, renaming, and deleting stores needs a connection.</p>
         )}

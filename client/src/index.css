@@ -264,8 +264,21 @@
   .modal-overlay {
     @apply fixed inset-0 z-50 bg-overlay/55 backdrop-blur-[2px];
   }
+  /*
+   * Dialogs fit the visible area, which shrinks when the on-screen keyboard opens (see
+   * useVisualViewport). Phones pin them near the top so the keyboard covers empty space;
+   * wider screens centre them.
+   */
   .modal-content {
-    @apply fixed left-1/2 top-1/2 z-50 flex w-[calc(100%-2rem)] max-w-xl max-h-[85dvh] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border-2 border-border bg-surface shadow-2xl;
+    @apply fixed left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 flex-col overflow-hidden rounded-2xl border-2 border-border bg-surface shadow-2xl;
+    top: calc(var(--visual-viewport-top, 0px) + 1rem);
+    max-height: min(85dvh, calc(var(--visual-viewport-height, 100dvh) - 2rem));
+  }
+  @media (width >= 40rem) {
+    .modal-content {
+      @apply -translate-y-1/2;
+      top: calc(var(--visual-viewport-top, 0px) + var(--visual-viewport-height, 100dvh) / 2);
+    }
   }
   .modal-header {
     @apply flex shrink-0 items-center gap-3 border-b border-border px-5 py-3 sm:px-6;
@@ -345,6 +358,10 @@
   }
   .inline-name-input {
     @apply min-h-11 px-2 py-1.5;
+  }
+  /* Keeps the shared 16px input text, so focusing it doesn't zoom iOS. */
+  .keyboard-proxy {
+    @apply sr-only;
   }
   /* Keeps keyboard-focused rows from being hidden beneath the sticky heading. */
   .manage-section .manage-row {

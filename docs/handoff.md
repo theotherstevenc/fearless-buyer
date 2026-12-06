@@ -15,41 +15,42 @@ Dated session history from before this split is in Git
 ## Status
 
 - v1 is live at https://fearless-buyer.web.app (Firebase project
-  `fearless-buyer`). Multiple stores was deployed from `feat-multiple-stores`:
-  rules, production migration copy, then Hosting. The user confirmed testing
-  on both devices before the latest UI polish. Legacy cleanup is not confirmed.
+  `fearless-buyer`). Multiple stores is merged (#20); production migration
+  copy and Hosting deployment were previously completed. Both phones are
+  updated, and the user confirmed production legacy-document deletion.
+- Legacy-read rule removal and expanded denial tests are merged (#21).
+  Final production rules deployment and post-deploy phone checks are not
+  yet confirmed.
 - Roadmap: `architecture-review.md` §4, one branch per step.
   - Done: 1 Hygiene (#5), 2 CI (#6), 3 Resilience (#12), 4 Offline (#13),
     5 Docs (#14), 6 Structure (#15), 7 Hardening (#16).
   - Next: 8 As needed.
-- Latest header, store picker, and switching feedback refinements are committed
-  locally only; they have not been pushed or deployed.
-- When `firestore.rules` changes, deploy the rules first:
-  `firebase deploy --only firestore:rules`, then `npm run build` and
-  `firebase deploy --only hosting`.
+- Rules-only changes need only a rules deploy; no Hosting build or deploy.
+- Branch `fix-ios-keyboard-modal-position` keeps dialogs above the iOS
+  keyboard and opens the keyboard immediately when adding a store. The user
+  checked it on an iPhone; some movement as the keyboard opens is expected.
+  Committed locally only; not pushed or deployed.
 
 ## Start next session with
 
-1. Branch `feat-multiple-stores` ([ADR 009](decisions/009-stores-as-scoped-subcollections.md)).
-   Latest polish: storefront switcher, current-store management in the picker,
-   header Add store with immediate inline naming, delayed loading/connection
-   notices, stable footer, and the shorter "List" label.
-   Lint, client formatting, root type-check, build, and all 100 client tests pass.
-   Rules and migration code are unchanged by this polish; their earlier checks
-   passed, but were not rerun this session.
-   Next: check the latest UI on both phones, then push, PR, merge, and deploy
-   with separate approvals. Do not repeat the production migration copy.
-   With approval, confirm/finish README "Moving to stores" steps 5-6:
-   delete legacy documents, then remove the legacy rule, update its tests,
-   and deploy the rules. Rerun the release checklist after deploying.
-2. Check `households/home/errors` in the Firebase console for CSP violations
+1. With approval, push `fix-ios-keyboard-modal-position`, open a PR, merge,
+   then build and deploy Hosting. `npm run lint`, root type-check, build, and
+   all 102 client tests passed; rules are unchanged. Run the Layout check below
+   on a phone after deploying.
+2. Confirm whether #21's rules were deployed. If not, with approval run
+   `./node_modules/.bin/firebase deploy --only firestore:rules --project fearless-buyer`.
+   Check both phones can load and switch stores and sync a list change.
+   Do not repeat the production migration copy or legacy deletion.
+   `npm run validate` passed for #21: lint, formatting, root type-check,
+   production build, 100 client tests, and 32 rules tests.
+3. Check `households/home/errors` in the Firebase console for CSP violations
    and other errors from real-world use. If it stays clean until about
    2026-12-06, enforce the CSP by renaming the header in `firebase.json`.
-3. On `main`, pull, then create a branch per Step 8 item and plan each one when
+4. On `main`, pull, then create a branch per Step 8 item and plan each one when
    you start it. Suggested order: Dependabot majors #8–#11, one PR at a time;
    then an immediate mouse drag on desktop instead of the 300 ms hold; then
    quantity UI, search, and seed import tooling as wanted.
-4. Note any problems found in everyday use as open items.
+5. Note any problems found in everyday use as open items.
 
 ## Release checklist
 
@@ -76,8 +77,10 @@ passed.
       from the server. Offline, sign-out keeps the cached data.
 - [ ] **Layout:** the header and tabs condense when scrolling, sticky store
       manager headings fade, card corners stay rounded, and dialog headers stay
-      fixed. Inputs don't zoom on iOS. Section pickers close with "✓ Moved" or
-      "✓ Added". The favicon and home-screen icon look right.
+      fixed. Inputs don't zoom on iOS. Renaming a store, adding a store, and
+      adding an item keep the dialog and field above the keyboard, and adding a
+      store opens the keyboard without an extra tap. Section pickers close with
+      "✓ Moved" or "✓ Added". The favicon and home-screen icon look right.
 - [ ] **Selection:** rapid catalog taps each animate out, and none come back.
 - [ ] **Reordering:** a long-press drag works on touch, and the arrow buttons
       work from a keyboard.
