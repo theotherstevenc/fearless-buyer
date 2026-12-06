@@ -32,7 +32,8 @@ path helpers are scoped to one store, so references never cross stores.
   per device in `localStorage` and falls back to the first store.
 - An Admin script (`scripts/migrateToStores.ts`) copies the v1 data into
   `stores/trader-joes` with the same document IDs. During the transition the
-  old paths are readable but not writable.
+  old paths were readable but not writable. After cleanup, the rules deny
+  all client reads and writes to those paths.
 
 ## Consequences
 

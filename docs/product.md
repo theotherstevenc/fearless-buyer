@@ -118,6 +118,8 @@ This is the current v1 behavior. Why things work this way is recorded in
 - Selection, focus, and announcements work without animation. Reduced motion
   skips the animations entirely.
 - Inputs use 16px text so iOS Safari doesn't zoom on focus.
+- Dialogs stay above the on-screen keyboard. On phones they sit near the top
+  of the screen, and the focused field stays in view.
 
 ## Out of scope for v1
 

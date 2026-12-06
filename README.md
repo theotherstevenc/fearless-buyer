@@ -221,11 +221,11 @@ To rehearse safely first, `npm run rehearse:production` runs the script against 
 
 Households created before stores existed keep their sections, catalog, list, and ordering directly under the household. `scripts/migrateToStores.ts` copies them into `households/<household>/stores/trader-joes` with the same document IDs, in one atomic write, then checks the counts. It uses the same credentials as production setup, asks you to type the project ID, and stops without changes if the household already has stores.
 
-Release it in this order, with nothing waiting to sync on either phone:
+The initial rollout used the sequence below, with nothing waiting to sync on either phone. This is historical guidance, not a checklist to repeat on the migrated production household. The temporary legacy-read rule was removed in #21; current rules deny all client reads and writes to the old paths. See [`docs/handoff.md`](docs/handoff.md) for deployment status.
 
 1. Rehearse: `npm run rehearse:migration` builds a pre-stores household from the seed catalog on throwaway emulators, then copies and deletes it. Type `demo-fearless-buyer-rehearsal` when asked.
-2. Deploy the rules: `./node_modules/.bin/firebase deploy --only firestore:rules`. The old paths become read-only, so an outdated phone's changes are rejected instead of lost silently.
+2. Deploy the transitional rules. Those rules allowed reads but rejected writes to the old paths, so an outdated phone could still display its list without saving changes the new app would not see. Current rules no longer provide that read-only transition.
 3. Copy: `npm run migrate:stores -- --project <project-id>`. The old documents stay in place.
 4. Build and deploy Hosting, then reload both phones from the update banner.
 5. Once both phones run the new version: `npm run migrate:stores -- --project <project-id> --delete-legacy`. It deletes only after checking that every old item exists in the store.
-6. Remove the `legacy` match from `firestore.rules` and deploy the rules again.
+6. Remove the temporary `legacy` match and deploy the rules again. The code removal is merged in #21; the production deploy is tracked in the handoff.
