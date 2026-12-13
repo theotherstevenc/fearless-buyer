@@ -1,4 +1,4 @@
-import { Check, Plus, Settings2, Trash2 } from 'lucide-react'
+import { ArrowDownAZ, Check, Plus, Route, Settings2, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { useOperation } from '../hooks/useOperation'
@@ -15,6 +15,9 @@ interface StorePickerProps {
   /** Disables adding, renaming, and deleting stores (offline, connecting, or busy). Switching still works. */
   isAdminDisabled: boolean
   isManageDisabled: boolean
+  /** Stores whose catalog this device sorts A–Z. */
+  alphabeticalStoreIds: ReadonlySet<string>
+  onToggleAlphabetical: (storeId: string) => void
   onManage: () => void
   onSelect: (storeId: string) => void
   onClose: () => void
@@ -30,6 +33,8 @@ export const StorePicker = ({
   currentStoreId,
   isAdminDisabled,
   isManageDisabled,
+  alphabeticalStoreIds,
+  onToggleAlphabetical,
   onManage,
   onSelect,
   onClose,
@@ -112,6 +117,7 @@ export const StorePicker = ({
           {stores.map((store) => {
             const isCurrent = store.id === currentStoreId
             const isEditing = editingId === store.id
+            const isAlphabetical = alphabeticalStoreIds.has(store.id)
             return (
               <li key={store.id} ref={isEditing ? editingRowRef : undefined} className="manage-row">
                 {isEditing ? (
@@ -141,6 +147,22 @@ export const StorePicker = ({
                   </button>
                 )}
                 <div className="flex shrink-0">
+                  {/* A device-only preference, so it stays available offline. The icon shows the current sort. */}
+                  <button
+                    type="button"
+                    className="icon-button icon-toggle"
+                    disabled={isEditing}
+                    aria-pressed={isAlphabetical}
+                    aria-label={`Sort ${store.name} catalog A to Z`}
+                    title={isAlphabetical ? 'Catalog sorted A–Z' : 'Catalog in store order'}
+                    onClick={() => onToggleAlphabetical(store.id)}
+                  >
+                    {isAlphabetical ? (
+                      <ArrowDownAZ size={18} aria-hidden="true" />
+                    ) : (
+                      <Route size={18} aria-hidden="true" />
+                    )}
+                  </button>
                   {isCurrent && !isEditing && (
                     <button
                       type="button"

@@ -29,11 +29,14 @@ const renderPicker = (isAdminDisabled = false) => {
   const onSelect = vi.fn()
   const onClose = vi.fn()
   const onManage = vi.fn()
+  const onToggleAlphabetical = vi.fn()
   const props = {
     stores,
     currentStoreId: 'trader-joes',
     isAdminDisabled,
     isManageDisabled: isAdminDisabled,
+    alphabeticalStoreIds: new Set(['target']),
+    onToggleAlphabetical,
     onManage,
     onSelect,
     onClose,
@@ -43,11 +46,28 @@ const renderPicker = (isAdminDisabled = false) => {
     onSelect,
     onClose,
     onManage,
+    onToggleAlphabetical,
     rerenderStores: (nextStores: Store[]) => rerender(<StorePicker {...props} stores={nextStores} />),
   }
 }
 
 describe('StorePicker', () => {
+  it('shows and toggles each store’s A–Z catalog sort, even offline', async () => {
+    const user = userEvent.setup()
+    const { onToggleAlphabetical, onClose } = renderPicker(true)
+    const traderJoes = screen.getByRole('button', { name: "Sort Trader Joe's catalog A to Z" })
+    expect(traderJoes).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: 'Sort Target catalog A to Z' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+
+    await user.click(traderJoes)
+
+    expect(onToggleAlphabetical).toHaveBeenCalledExactlyOnceWith('trader-joes')
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it('marks the current store and switches to another', async () => {
     const user = userEvent.setup()
     const { onSelect, onClose } = renderPicker()

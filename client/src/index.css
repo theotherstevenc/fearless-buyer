@@ -188,6 +188,12 @@
   .item-list {
     @apply mt-4;
   }
+  .icon-toggle {
+    @apply text-muted;
+  }
+  .icon-toggle[aria-pressed='true'] {
+    @apply bg-soft text-primary;
+  }
   .list-footer {
     @apply mt-3 flex items-center justify-between gap-3 rounded-xl bg-soft p-3 text-sm text-muted;
   }

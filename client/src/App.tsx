@@ -12,6 +12,7 @@ import { LoginPage } from './components/LoginPage'
 import { StoreManager } from './components/StoreManager'
 import { StorePicker } from './components/StorePicker'
 import { useAuth } from './context/useAuth'
+import { useCatalogSort } from './hooks/useCatalogSort'
 import { useConnectivity } from './hooks/useConnectivity'
 import { useCurrentStore } from './hooks/useCurrentStore'
 import { useDelayedVisibility } from './hooks/useDelayedVisibility'
@@ -45,6 +46,7 @@ interface HouseholdAppProps {
 const HouseholdApp = ({ userId }: HouseholdAppProps) => {
   const stores = useStores(userId)
   const { store, selectStore } = useCurrentStore(stores.stores)
+  const { alphabeticalStoreIds, toggleAlphabetical } = useCatalogSort()
   const storeData = useStoreData(store?.id ?? null)
   const isOnline = useConnectivity()
   const isScrolledDown = useIsScrolledDown()
@@ -215,6 +217,7 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
               <CatalogTab
                 data={data}
                 isBusy={isBusy}
+                isAlphabetical={alphabeticalStoreIds.has(data.storeId)}
                 exitingItems={exitingItems}
                 onSelect={handleSelect}
                 onManage={() => setManagementSource('catalog')}
@@ -238,6 +241,8 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
             currentStoreId={store?.id}
             isAdminDisabled={disabled}
             isManageDisabled={isStoreDisabled || !data}
+            alphabeticalStoreIds={alphabeticalStoreIds}
+            onToggleAlphabetical={toggleAlphabetical}
             onManage={() => {
               setIsPickingStore(false)
               setManagementSource('picker')

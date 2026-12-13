@@ -17,6 +17,14 @@ export class StaleRevisionError extends Error {
 export const sortSections = (sections: Section[]): Section[] =>
   [...sections].sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id))
 
+/** A–Z by name, ignoring case and reading digits as numbers ("Eggs 6" before "Eggs 12"); ties break by ID. */
+export const sortItemsByName = (items: CatalogItem[]): CatalogItem[] =>
+  [...items].sort(
+    (a, b) =>
+      a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }) ||
+      a.id.localeCompare(b.id),
+  )
+
 export const groupGroceries = (
   sections: Section[],
   catalog: CatalogItem[],
