@@ -7,6 +7,8 @@ import { groupGroceries, sortItemsByName } from '../lib/groceries'
 import type { Amount, CatalogItem, StoreData } from '../schemas/models'
 import { AmountEditor } from './AmountEditor'
 
+const SAVED_HIGHLIGHT_MS = 400
+
 interface CatalogTabProps {
   data: StoreData
   isBusy: boolean
@@ -31,6 +33,7 @@ export const CatalogTab = ({
   const [editingId, setEditingId] = useState<string | null>(null)
   const focusAfterEditId = useRef<string | null>(null)
   const longPress = useLongPress(setEditingId)
+  const [saved, setSaved] = useState<{ id: string; message: string } | null>(null)
   const exitingIds = new Set(exitingItems.map((item) => item.id))
   const visibleList = { items: { ...data.list.items } }
   for (const id of exitingIds) delete visibleList.items[id]
@@ -67,12 +70,31 @@ export const CatalogTab = ({
       ?.querySelector<HTMLButtonElement>('.select-item')
       ?.focus()
   }, [editingId])
+  useEffect(() => {
+    if (!saved) return
+    const timeout = window.setTimeout(() => setSaved(null), SAVED_HIGHLIGHT_MS)
+    return () => window.clearTimeout(timeout)
+  }, [saved])
+  const handleSaveAmount = (item: CatalogItem, amount: Amount) => {
+    closeEditor(item.id, true)
+    const spoken = describeAmount(amount)
+    setSaved({
+      id: item.id,
+      message: spoken
+        ? `${item.name} usual amount set to ${spoken}.`
+        : `${item.name} usual amount reset to 1.`,
+    })
+    void onSaveAmount(item, amount)
+  }
   const closeEditor = (id: string, shouldRestoreFocus: boolean) => {
     if (shouldRestoreFocus) focusAfterEditId.current = id
     setEditingId(null)
   }
   return (
     <section ref={sectionRef} tabIndex={-1} className="outline-none" aria-label="Item catalog">
+      <div className="sr-only" role="status" aria-live="polite">
+        {saved?.message}
+      </div>
       {items.length > 0 && (
         <ul className="rows item-list">
           {items.map((item) => {
@@ -82,7 +104,14 @@ export const CatalogTab = ({
               <li
                 key={item.id}
                 data-item-id={item.id}
-                className={`catalog-row ${exitingIds.has(item.id) ? 'row-exiting' : ''}`}
+                className={[
+                  'catalog-row',
+                  exitingIds.has(item.id) && 'row-exiting',
+                  longPress.pressingId === item.id && 'is-pressing',
+                  saved?.id === item.id && 'is-highlighted',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
               >
                 <div className="catalog-row-clip">
                   <div className="catalog-row-body">
@@ -90,10 +119,7 @@ export const CatalogTab = ({
                       <AmountEditor
                         itemName={item.name}
                         initialAmount={amount}
-                        onSave={(next) => {
-                          closeEditor(item.id, true)
-                          void onSaveAmount(item, next)
-                        }}
+                        onSave={(next) => handleSaveAmount(item, next)}
                         onCancel={(shouldRestoreFocus) => closeEditor(item.id, shouldRestoreFocus)}
                       />
                     ) : (
@@ -101,7 +127,7 @@ export const CatalogTab = ({
                         <button
                           className="select-item"
                           disabled={isBusy}
-                          {...longPress(item.id)}
+                          {...longPress.bind(item.id)}
                           onClick={(event) => {
                             void handleSelect(item, event.currentTarget)
                           }}

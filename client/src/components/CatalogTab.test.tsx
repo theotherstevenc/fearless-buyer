@@ -144,6 +144,33 @@ describe('CatalogTab', () => {
       expect(callbacks.onSelect).not.toHaveBeenCalled()
       expect(screen.getByRole('button', { name: 'Add Lemons to List' })).toHaveFocus()
     })
+    it('marks the row while it is held, and confirms a save visually and to screen readers', async () => {
+      vi.useFakeTimers()
+      const callbacks = props()
+      render(<CatalogTab {...callbacks} />)
+      const button = screen.getByRole('button', { name: 'Add Lemons to List' })
+      fireEvent.pointerDown(button, { pointerType: 'touch', clientX: 0, clientY: 0 })
+      expect(button.closest('li')).toHaveClass('is-pressing')
+      fireEvent.pointerUp(button)
+      expect(button.closest('li')).not.toHaveClass('is-pressing')
+      longPress('Add Lemons to List')
+      expect(screen.getByRole('group', { name: 'Usual amount for Lemons' }).closest('li')).not.toHaveClass(
+        'is-pressing',
+      )
+      fireEvent.pointerUp(window)
+      act(() => {
+        vi.advanceTimersByTime(1000)
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Increase amount' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Save amount for Lemons' }))
+      const row = screen.getByRole('button', { name: 'Add Lemons to List' }).closest('li')
+      expect(row).toHaveClass('is-highlighted')
+      expect(screen.getByRole('status')).toHaveTextContent('Lemons usual amount set to quantity 2.')
+      act(() => {
+        vi.advanceTimersByTime(400)
+      })
+      expect(row).not.toHaveClass('is-highlighted')
+    })
     it('does not open the editor when the press turns into a scroll', () => {
       vi.useFakeTimers()
       render(<CatalogTab {...props()} />)
@@ -155,7 +182,7 @@ describe('CatalogTab', () => {
       })
       expect(screen.queryByRole('group', { name: /Usual amount/ })).not.toBeInTheDocument()
     })
-    it('offers a keyboard route, and Escape or tapping elsewhere cancels without saving', async () => {
+    it('offers a keyboard route, and Escape, tapping elsewhere, or tapping the name cancels without saving', async () => {
       const callbacks = props()
       render(<CatalogTab {...callbacks} />)
       const user = userEvent.setup()
@@ -166,6 +193,9 @@ describe('CatalogTab', () => {
       await user.click(screen.getByRole('button', { name: 'Set usual amount for Apples' }))
       fireEvent.pointerDown(document.body)
       expect(screen.queryByRole('group', { name: /Usual amount/ })).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Set usual amount for Peas' }))
+      await user.click(screen.getByRole('button', { name: 'Cancel, keep the usual amount for Peas' }))
+      expect(screen.getByRole('button', { name: 'Add Peas to List' })).toHaveFocus()
       expect(callbacks.onSaveAmount).not.toHaveBeenCalled()
     })
   })

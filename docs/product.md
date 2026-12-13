@@ -74,8 +74,11 @@ This is the current v1 behavior. Why things work this way is recorded in
   shopping!"
 - Catalog rows have no Edit action. Items are edited in the store manager.
 - Long-pressing a catalog row sets that item's usual amount. The row turns
-  into **− amount + · unit · ✓** at the same height; ✓ saves, and Escape or
-  tapping elsewhere cancels. Amounts are whole numbers with no maximum, in
+  into **− amount + · unit · ✓** at the same height; ✓ saves, and tapping the
+  item name, Escape, or tapping elsewhere cancels. The row darkens while held
+  (with a short vibration on Android) so the press is visible before the
+  editor opens. Holding + or − keeps counting. After saving, the row is
+  briefly highlighted and screen readers announce the new amount. Amounts are whole numbers with no maximum, in
   ct (count, the default), lb, or oz. The unit control shows the short form;
   its menu lists the full names. Keyboard and screen reader users reach the
   same editor through a "Set usual amount" button that appears on focus.

@@ -227,6 +227,24 @@
   .catalog-row-clip {
     @apply min-h-0 min-w-0;
   }
+  /*
+   * A held row darkens over the long-press time. The delay keeps quick taps and scrolls from
+   * flashing; the reduced-motion rule makes it an instant change.
+   */
+  .catalog-row {
+    transition:
+      background-color 200ms ease-out,
+      box-shadow 200ms ease-out;
+  }
+  .catalog-row.is-pressing {
+    @apply bg-soft;
+    transition: background-color 350ms ease-in 150ms;
+  }
+  /* Briefly marks a row whose usual amount was just saved, matching the store manager. */
+  .catalog-row.is-highlighted {
+    @apply bg-soft;
+    box-shadow: inset 4px 0 0 var(--color-primary);
+  }
   .catalog-row-body {
     @apply flex items-center gap-1 px-2 min-h-16;
   }
@@ -265,11 +283,16 @@
   .amount-stepper {
     @apply flex shrink-0 items-center rounded-lg border border-control-border bg-surface;
   }
+  /* Held to repeat, so iOS must not select or show its callout. */
   .amount-stepper-button {
     @apply inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-soft;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
   }
+  /* Tapping the name is the visible way out of the editor. */
   .amount-editor-name {
-    @apply min-w-0 flex-1 truncate pr-1;
+    @apply min-h-11 min-w-0 flex-1 truncate rounded-lg pr-1 text-left;
   }
   .amount-editor-quantity {
     @apply min-w-7 text-center font-semibold tabular-nums;
@@ -371,7 +394,9 @@
   }
   .manage-row {
     @apply flex flex-wrap items-center gap-1 min-h-14 border-b border-border last:border-b-0 bg-surface p-1;
-    transition: background-color 400ms ease-out;
+    transition:
+      background-color 200ms ease-out,
+      box-shadow 200ms ease-out;
   }
   .manage-row-label {
     @apply flex-1 min-w-24 min-h-11 truncate text-left rounded-md px-1;

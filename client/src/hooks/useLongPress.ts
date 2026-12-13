@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MouseEvent, PointerEvent } from 'react'
 
 export const LONG_PRESS_MS = 500
@@ -6,6 +6,7 @@ export const LONG_PRESS_MS = 500
 const MOVE_TOLERANCE_PX = 10
 // How long after the finger lifts to keep blocking the click the browser sends for that press.
 const CLICK_GUARD_MS = 400
+const HAPTIC_MS = 10
 
 export interface LongPressHandlers {
   onPointerDown: (event: PointerEvent) => void
@@ -15,12 +16,19 @@ export interface LongPressHandlers {
   onContextMenu: (event: MouseEvent) => void
 }
 
+export interface LongPress {
+  bind: (id: string) => LongPressHandlers
+  /** The element being held down, for visual feedback; null once the press ends or succeeds. */
+  pressingId: string | null
+}
+
 /**
  * Calls `onLongPress(id)` after a steady press. The context menu (right-click, Android long-press,
  * the keyboard Menu key) opens it too. The click that follows a long press is swallowed, so the
  * press never also triggers the element's normal action.
  */
-export const useLongPress = (onLongPress: (id: string) => void): ((id: string) => LongPressHandlers) => {
+export const useLongPress = (onLongPress: (id: string) => void): LongPress => {
+  const [pressingId, setPressingId] = useState<string | null>(null)
   const timer = useRef<number | null>(null)
   const start = useRef({ x: 0, y: 0 })
   const removeGuard = useRef<(() => void) | null>(null)
@@ -33,6 +41,7 @@ export const useLongPress = (onLongPress: (id: string) => void): ((id: string) =
     if (timer.current === null) return
     window.clearTimeout(timer.current)
     timer.current = null
+    setPressingId(null)
   }, [])
 
   // The pressed row is replaced by the editor, so these listeners live on the window, not the row.
@@ -67,14 +76,18 @@ export const useLongPress = (onLongPress: (id: string) => void): ((id: string) =
     [cancel],
   )
 
-  return (id: string): LongPressHandlers => ({
+  const bind = (id: string): LongPressHandlers => ({
     onPointerDown: (event) => {
       if (event.pointerType === 'mouse' && event.button !== 0) return
       cancel()
       start.current = { x: event.clientX, y: event.clientY }
+      setPressingId(id)
       timer.current = window.setTimeout(() => {
         timer.current = null
+        setPressingId(null)
         guardNextClick()
+        // Android only; iOS Safari doesn't let web pages vibrate.
+        if ('vibrate' in navigator) navigator.vibrate(HAPTIC_MS)
         callback.current(id)
       }, LONG_PRESS_MS)
     },
@@ -90,4 +103,5 @@ export const useLongPress = (onLongPress: (id: string) => void): ((id: string) =
       callback.current(id)
     },
   })
+  return { bind, pressingId }
 }

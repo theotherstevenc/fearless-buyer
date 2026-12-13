@@ -1,6 +1,7 @@
 import { Check, ChevronDown, Minus, Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import { useRepeatPress } from '../hooks/useRepeatPress'
 import { UNIT_LABELS, UNIT_NAMES } from '../lib/amounts'
 import { UNITS, unitSchema } from '../schemas/models'
 import type { Amount } from '../schemas/models'
@@ -17,8 +18,11 @@ interface AmountEditorProps {
 export const AmountEditor = ({ itemName, initialAmount, onSave, onCancel }: AmountEditorProps) => {
   const [quantity, setQuantity] = useState(initialAmount.quantity)
   const [unit, setUnit] = useState(initialAmount.unit)
+  const hasChanged = quantity !== initialAmount.quantity || unit !== initialAmount.unit
   const editorRef = useRef<HTMLDivElement>(null)
   const increaseRef = useRef<HTMLButtonElement>(null)
+  const decrease = useRepeatPress(() => setQuantity((value) => Math.max(1, value - 1)))
+  const increase = useRepeatPress(() => setQuantity((value) => value + 1))
   const cancelRef = useRef(onCancel)
   useEffect(() => {
     cancelRef.current = onCancel
@@ -45,15 +49,20 @@ export const AmountEditor = ({ itemName, initialAmount, onSave, onCancel }: Amou
         onCancel(true)
       }}
     >
-      <span className="amount-editor-name" aria-hidden="true">
+      <button
+        type="button"
+        className="amount-editor-name"
+        onClick={() => onCancel(true)}
+        aria-label={`Cancel, keep the usual amount for ${itemName}`}
+      >
         {itemName}
-      </span>
+      </button>
       <div className="amount-stepper">
         <button
           type="button"
           className="amount-stepper-button"
           disabled={quantity <= 1}
-          onClick={() => setQuantity((value) => Math.max(1, value - 1))}
+          {...decrease}
           aria-label="Decrease amount"
         >
           <Minus size={18} aria-hidden="true" />
@@ -65,7 +74,7 @@ export const AmountEditor = ({ itemName, initialAmount, onSave, onCancel }: Amou
           ref={increaseRef}
           type="button"
           className="amount-stepper-button"
-          onClick={() => setQuantity((value) => value + 1)}
+          {...increase}
           aria-label="Increase amount"
         >
           <Plus size={18} aria-hidden="true" />
@@ -90,7 +99,7 @@ export const AmountEditor = ({ itemName, initialAmount, onSave, onCancel }: Amou
       </span>
       <button
         type="button"
-        className="icon-button text-primary"
+        className={`icon-button ${hasChanged ? 'text-success' : 'text-primary'}`}
         onClick={() => onSave({ quantity, unit })}
         aria-label={`Save amount for ${itemName}`}
       >
