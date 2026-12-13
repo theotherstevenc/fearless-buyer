@@ -16,6 +16,7 @@ import { useCatalogSort } from './hooks/useCatalogSort'
 import { useConnectivity } from './hooks/useConnectivity'
 import { useCurrentStore } from './hooks/useCurrentStore'
 import { useDelayedVisibility } from './hooks/useDelayedVisibility'
+import { useIsScrolled } from './hooks/useIsScrolled'
 import { useIsScrolledDown } from './hooks/useIsScrolledDown'
 import { useOperation } from './hooks/useOperation'
 import { useStoreData } from './hooks/useStoreData'
@@ -50,6 +51,7 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
   const storeData = useStoreData(store?.id ?? null)
   const isOnline = useConnectivity()
   const isScrolledDown = useIsScrolledDown()
+  const isScrolled = useIsScrolled()
   const [tab, setTab] = useState('list')
   const { run, isBusy, error, fail, clearError } = useOperation()
   const [notice, setNotice] = useState('')
@@ -137,7 +139,9 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
     // The root is the <main> element, so the sticky bar's containing block spans the whole page.
     <Tabs.Root asChild value={tab} onValueChange={setTab}>
       <main className={`app-shell ${isBusy ? 'is-saving' : ''}`}>
-        <div className={`app-bar ${isScrolledDown ? 'is-condensed' : ''}`}>
+        <div
+          className={`app-bar ${isScrolledDown ? 'is-condensed' : ''} ${isScrolled ? 'has-content-beneath' : ''}`}
+        >
           <AppHeader
             isOnline={isOnline}
             storeName={store?.name}
