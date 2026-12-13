@@ -24,6 +24,20 @@ describe('GroceryListTab', () => {
     render(<GroceryListTab {...props()} />)
     expect(screen.queryByRole('button', { name: /quantity|edit/i })).not.toBeInTheDocument()
   })
+  it('shows amounts other than 1 next to the item, and counts rows rather than units', () => {
+    const callbacks = props()
+    const items = {
+      ...callbacks.data.list.items,
+      peas: { quantity: 2, unit: 'lb' as const, completed: false },
+    }
+    render(<GroceryListTab {...callbacks} data={{ ...callbacks.data, list: { items } }} />)
+    expect(screen.getByRole('checkbox', { name: 'Apples, quantity 3, in cart' })).toHaveTextContent(
+      'Apples×3',
+    )
+    expect(screen.getByRole('checkbox', { name: 'Peas, 2 pounds, in cart' })).toHaveTextContent('Peas2 lb')
+    expect(screen.getByRole('checkbox', { name: 'Lemons in cart' })).toHaveTextContent(/^Lemons$/)
+    expect(screen.getByText('0 of 3 in cart')).toBeInTheDocument()
+  })
   it('checks items without changing their position, and removes separately', async () => {
     const callbacks = props()
     const { rerender } = render(<GroceryListTab {...callbacks} />)

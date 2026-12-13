@@ -21,9 +21,10 @@ import { useIsScrolledDown } from './hooks/useIsScrolledDown'
 import { useOperation } from './hooks/useOperation'
 import { useStoreData } from './hooks/useStoreData'
 import { useStores } from './hooks/useStores'
+import { getAmount } from './lib/amounts'
 import { getErrorMessage } from './lib/groceries'
-import type { CatalogItem } from './schemas/models'
-import { resetList, updateSelection } from './services/groceries'
+import type { Amount, CatalogItem } from './schemas/models'
+import { resetList, saveUsualAmount, updateSelection } from './services/groceries'
 import { signOutOfDevice } from './services/session'
 
 type ListAction = Parameters<typeof updateSelection>[3]
@@ -114,13 +115,26 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
   }
   const handleSelect = async (item: CatalogItem): Promise<boolean> => {
     let hasFailed = false
-    void changeList(item.id, { type: 'select' }).then((success) => {
+    void changeList(item.id, { type: 'select', amount: getAmount(item) }).then((success) => {
       hasFailed = !success
     })
     setExitingItems((items) => [...items, item])
     await new Promise((resolve) => setTimeout(resolve, getExitDurationMs()))
     setExitingItems((items) => items.filter((exiting) => exiting.id !== item.id))
     return !hasFailed
+  }
+  // Like list changes, a usual amount applies on this device immediately and syncs in the background.
+  const handleSaveAmount = (item: CatalogItem, amount: Amount): Promise<boolean> => {
+    if (!data) return Promise.resolve(false)
+    clearError()
+    setNotice('')
+    return saveUsualAmount(data.storeId, item.id, amount).then(
+      () => true,
+      (failure: unknown) => {
+        fail(failure, 'Usual amount change failed')
+        return false
+      },
+    )
   }
   // Store management and list resets still use server transactions, so they need a live connection.
   // Pending list writes don't block them: transactions read from the server, and gating on
@@ -224,6 +238,7 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
                 isAlphabetical={alphabeticalStoreIds.has(data.storeId)}
                 exitingItems={exitingItems}
                 onSelect={handleSelect}
+                onSaveAmount={handleSaveAmount}
                 onManage={() => setManagementSource('catalog')}
               />
             </Tabs.Content>

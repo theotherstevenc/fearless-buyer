@@ -1,8 +1,11 @@
-import { Plus } from 'lucide-react'
-import { useRef } from 'react'
+import { Plus, SlidersHorizontal } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 
+import { useLongPress } from '../hooks/useLongPress'
+import { describeAmount, formatAmount, getAmount } from '../lib/amounts'
 import { groupGroceries, sortItemsByName } from '../lib/groceries'
-import type { CatalogItem, StoreData } from '../schemas/models'
+import type { Amount, CatalogItem, StoreData } from '../schemas/models'
+import { AmountEditor } from './AmountEditor'
 
 interface CatalogTabProps {
   data: StoreData
@@ -11,6 +14,7 @@ interface CatalogTabProps {
   isAlphabetical: boolean
   exitingItems: CatalogItem[]
   onSelect: (item: CatalogItem) => Promise<boolean>
+  onSaveAmount: (item: CatalogItem, amount: Amount) => Promise<boolean>
   onManage: () => void
 }
 
@@ -20,9 +24,13 @@ export const CatalogTab = ({
   isAlphabetical,
   exitingItems,
   onSelect,
+  onSaveAmount,
   onManage,
 }: CatalogTabProps) => {
   const sectionRef = useRef<HTMLElement>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const focusAfterEditId = useRef<string | null>(null)
+  const longPress = useLongPress(setEditingId)
   const exitingIds = new Set(exitingItems.map((item) => item.id))
   const visibleList = { items: { ...data.list.items } }
   for (const id of exitingIds) delete visibleList.items[id]
@@ -49,31 +57,82 @@ export const CatalogTab = ({
       else sectionRef.current?.focus()
     }
   }
+  useEffect(() => {
+    if (editingId !== null || focusAfterEditId.current === null) return
+    const id = focusAfterEditId.current
+    focusAfterEditId.current = null
+    const rows = [...(sectionRef.current?.querySelectorAll<HTMLLIElement>('li[data-item-id]') ?? [])]
+    rows
+      .find((row) => row.dataset.itemId === id)
+      ?.querySelector<HTMLButtonElement>('.select-item')
+      ?.focus()
+  }, [editingId])
+  const closeEditor = (id: string, shouldRestoreFocus: boolean) => {
+    if (shouldRestoreFocus) focusAfterEditId.current = id
+    setEditingId(null)
+  }
   return (
     <section ref={sectionRef} tabIndex={-1} className="outline-none" aria-label="Item catalog">
       {items.length > 0 && (
         <ul className="rows item-list">
-          {items.map((item) => (
-            <li key={item.id} className={`catalog-row ${exitingIds.has(item.id) ? 'row-exiting' : ''}`}>
-              <div className="catalog-row-clip">
-                <div className="catalog-row-body">
-                  <button
-                    className="select-item"
-                    disabled={isBusy}
-                    onClick={(event) => {
-                      void handleSelect(item, event.currentTarget)
-                    }}
-                    aria-label={`Add ${item.name} to List`}
-                  >
-                    <span className="add-circle">
-                      <Plus size={18} aria-hidden="true" />
-                    </span>
-                    <span>{item.name}</span>
-                  </button>
+          {items.map((item) => {
+            const amount = getAmount(item)
+            const spokenAmount = describeAmount(amount)
+            return (
+              <li
+                key={item.id}
+                data-item-id={item.id}
+                className={`catalog-row ${exitingIds.has(item.id) ? 'row-exiting' : ''}`}
+              >
+                <div className="catalog-row-clip">
+                  <div className="catalog-row-body">
+                    {editingId === item.id ? (
+                      <AmountEditor
+                        itemName={item.name}
+                        initialAmount={amount}
+                        onSave={(next) => {
+                          closeEditor(item.id, true)
+                          void onSaveAmount(item, next)
+                        }}
+                        onCancel={(shouldRestoreFocus) => closeEditor(item.id, shouldRestoreFocus)}
+                      />
+                    ) : (
+                      <>
+                        <button
+                          className="select-item"
+                          disabled={isBusy}
+                          {...longPress(item.id)}
+                          onClick={(event) => {
+                            void handleSelect(item, event.currentTarget)
+                          }}
+                          aria-label={`Add ${item.name}${spokenAmount ? `, ${spokenAmount},` : ''} to List`}
+                        >
+                          <span className="add-circle">
+                            <Plus size={18} aria-hidden="true" />
+                          </span>
+                          <span className="item-name">{item.name}</span>
+                          {spokenAmount && (
+                            <span className="amount-label" aria-hidden="true">
+                              {formatAmount(amount)}
+                            </span>
+                          )}
+                        </button>
+                        {/* Long-press has no keyboard or screen reader equivalent, so this shows only on focus. */}
+                        <button
+                          className="amount-trigger"
+                          disabled={isBusy}
+                          onClick={() => setEditingId(item.id)}
+                          aria-label={`Set usual amount for ${item.name}`}
+                        >
+                          <SlidersHorizontal size={18} aria-hidden="true" />
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </li>
-          ))}
+              </li>
+            )
+          })}
         </ul>
       )}
       {items.length === 0 && (

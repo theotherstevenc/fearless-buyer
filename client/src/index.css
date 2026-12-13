@@ -220,11 +220,12 @@
   .grocery-row {
     @apply flex items-center gap-1 px-2 min-h-16 border-b border-border last:border-b-0;
   }
+  /* minmax(0, 1fr) keeps the column at the row's width, so the amount editor's truncated name can't widen it. */
   .catalog-row {
-    @apply grid grid-rows-[1fr] border-b border-border last:border-b-0;
+    @apply grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr] border-b border-border last:border-b-0;
   }
   .catalog-row-clip {
-    @apply min-h-0;
+    @apply min-h-0 min-w-0;
   }
   .catalog-row-body {
     @apply flex items-center gap-1 px-2 min-h-16;
@@ -233,9 +234,55 @@
   .check-item {
     @apply flex min-h-16 flex-1 min-w-0 items-center gap-3 px-2 text-left;
   }
-  .select-item > span:last-child,
+  /* Long-press sets the usual amount, so iOS must not select text or show its callout. */
+  .select-item {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
   .item-name {
-    @apply break-words;
+    @apply min-w-0 break-words;
+  }
+  /* Shown only for amounts other than 1, so most rows stay unchanged. */
+  .amount-label {
+    @apply ml-auto shrink-0 pl-1 text-sm text-muted tabular-nums;
+  }
+  /* The keyboard and screen reader route to the amount editor; hidden until focused. */
+  .amount-trigger {
+    @apply sr-only;
+  }
+  .amount-trigger:focus-visible {
+    @apply not-sr-only inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-muted;
+  }
+  /* Replaces the row's content at the same height, so nothing around it moves. */
+  .amount-editor {
+    @apply flex min-h-16 flex-1 min-w-0 items-center gap-1 pl-2;
+  }
+  /* The controls sit close together, so focus rings are drawn inside each one rather than overlapping. */
+  .amount-editor :focus-visible {
+    outline-offset: -3px;
+  }
+  .amount-stepper {
+    @apply flex shrink-0 items-center rounded-lg border border-control-border bg-surface;
+  }
+  .amount-stepper-button {
+    @apply inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-soft;
+  }
+  .amount-editor-name {
+    @apply min-w-0 flex-1 truncate pr-1;
+  }
+  .amount-editor-quantity {
+    @apply min-w-7 text-center font-semibold tabular-nums;
+  }
+  .amount-editor-unit {
+    @apply relative inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg border border-control-border bg-surface px-2;
+  }
+  .amount-editor-unit:has(select:focus-visible) {
+    outline: 3px solid var(--color-primary);
+    outline-offset: -3px;
+  }
+  .amount-editor-unit-select {
+    @apply absolute inset-0 h-full min-h-0 w-full cursor-pointer opacity-0;
   }
   .add-circle {
     @apply flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-soft text-primary;

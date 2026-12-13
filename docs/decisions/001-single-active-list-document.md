@@ -24,5 +24,6 @@ map with an empty one in a transaction.
 - The document is bound by Firestore's 1 MiB limit and about one sustained write
   per second. That suits one household, not large shared inventories. Move to
   per-item documents only if real use needs it.
-- `quantity` is stored (always `1`) so a future quantity control needs no data
-  or rules change.
+- `quantity` was stored from the start so a quantity control could follow. The
+  usual-amount feature copies the catalog item's `quantity` (and `unit`, when
+  it isn't a count) into the entry on selection.
