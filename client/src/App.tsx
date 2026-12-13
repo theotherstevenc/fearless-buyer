@@ -12,9 +12,11 @@ import { LoginPage } from './components/LoginPage'
 import { StoreManager } from './components/StoreManager'
 import { StorePicker } from './components/StorePicker'
 import { useAuth } from './context/useAuth'
+import { useCatalogSort } from './hooks/useCatalogSort'
 import { useConnectivity } from './hooks/useConnectivity'
 import { useCurrentStore } from './hooks/useCurrentStore'
 import { useDelayedVisibility } from './hooks/useDelayedVisibility'
+import { useIsScrolled } from './hooks/useIsScrolled'
 import { useIsScrolledDown } from './hooks/useIsScrolledDown'
 import { useOperation } from './hooks/useOperation'
 import { useStoreData } from './hooks/useStoreData'
@@ -45,9 +47,11 @@ interface HouseholdAppProps {
 const HouseholdApp = ({ userId }: HouseholdAppProps) => {
   const stores = useStores(userId)
   const { store, selectStore } = useCurrentStore(stores.stores)
+  const { alphabeticalStoreIds, toggleAlphabetical } = useCatalogSort()
   const storeData = useStoreData(store?.id ?? null)
   const isOnline = useConnectivity()
   const isScrolledDown = useIsScrolledDown()
+  const isScrolled = useIsScrolled()
   const [tab, setTab] = useState('list')
   const { run, isBusy, error, fail, clearError } = useOperation()
   const [notice, setNotice] = useState('')
@@ -135,7 +139,9 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
     // The root is the <main> element, so the sticky bar's containing block spans the whole page.
     <Tabs.Root asChild value={tab} onValueChange={setTab}>
       <main className={`app-shell ${isBusy ? 'is-saving' : ''}`}>
-        <div className={`app-bar ${isScrolledDown ? 'is-condensed' : ''}`}>
+        <div
+          className={`app-bar ${isScrolledDown ? 'is-condensed' : ''} ${isScrolled ? 'has-content-beneath' : ''}`}
+        >
           <AppHeader
             isOnline={isOnline}
             storeName={store?.name}
@@ -215,6 +221,7 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
               <CatalogTab
                 data={data}
                 isBusy={isBusy}
+                isAlphabetical={alphabeticalStoreIds.has(data.storeId)}
                 exitingItems={exitingItems}
                 onSelect={handleSelect}
                 onManage={() => setManagementSource('catalog')}
@@ -238,6 +245,8 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
             currentStoreId={store?.id}
             isAdminDisabled={disabled}
             isManageDisabled={isStoreDisabled || !data}
+            alphabeticalStoreIds={alphabeticalStoreIds}
+            onToggleAlphabetical={toggleAlphabetical}
             onManage={() => {
               setIsPickingStore(false)
               setManagementSource('picker')

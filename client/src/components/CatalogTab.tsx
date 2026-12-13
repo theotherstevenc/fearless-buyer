@@ -1,26 +1,38 @@
 import { Plus } from 'lucide-react'
 import { useRef } from 'react'
 
-import { groupGroceries } from '../lib/groceries'
+import { groupGroceries, sortItemsByName } from '../lib/groceries'
 import type { CatalogItem, StoreData } from '../schemas/models'
 
 interface CatalogTabProps {
   data: StoreData
   isBusy: boolean
+  /** Sort A–Z instead of store order; set per store in the Stores dialog. */
+  isAlphabetical: boolean
   exitingItems: CatalogItem[]
   onSelect: (item: CatalogItem) => Promise<boolean>
   onManage: () => void
 }
 
-export const CatalogTab = ({ data, isBusy, exitingItems, onSelect, onManage }: CatalogTabProps) => {
+export const CatalogTab = ({
+  data,
+  isBusy,
+  isAlphabetical,
+  exitingItems,
+  onSelect,
+  onManage,
+}: CatalogTabProps) => {
   const sectionRef = useRef<HTMLElement>(null)
   const exitingIds = new Set(exitingItems.map((item) => item.id))
   const visibleList = { items: { ...data.list.items } }
   for (const id of exitingIds) delete visibleList.items[id]
   const catalogIds = new Set(data.catalog.map((item) => item.id))
   const catalog = [...data.catalog, ...exitingItems.filter((item) => !catalogIds.has(item.id))]
-  // Items follow store-section order; sections themselves are not shown.
-  const items = groupGroceries(data.sections, catalog, visibleList, 'catalog').flatMap((group) => group.items)
+  // Store order follows sections, then item order; sections themselves are not shown.
+  const routeItems = groupGroceries(data.sections, catalog, visibleList, 'catalog').flatMap(
+    (group) => group.items,
+  )
+  const items = isAlphabetical ? sortItemsByName(routeItems) : routeItems
   const handleSelect = async (item: CatalogItem, button: HTMLButtonElement) => {
     const hadFocus = document.activeElement === button
     const rowButtons = () => [

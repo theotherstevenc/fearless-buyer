@@ -5,10 +5,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { fixtureData } from '../test/fixtures'
 import { CatalogTab } from './CatalogTab'
 
+const rowNames = (): string[] =>
+  screen.getAllByRole('button', { name: /^Add .* to List$/ }).map((button) => button.textContent ?? '')
+
 describe('CatalogTab', () => {
   const props = () => ({
     data: fixtureData,
     isBusy: false,
+    isAlphabetical: false,
     exitingItems: [],
     onSelect: vi.fn().mockResolvedValue(true),
     onManage: vi.fn(),
@@ -17,6 +21,12 @@ describe('CatalogTab', () => {
     const callbacks = props()
     render(<CatalogTab {...callbacks} data={{ ...fixtureData, sections: [], catalog: [] }} />)
     expect(screen.getByRole('button', { name: 'Set up store sections' })).toBeEnabled()
+  })
+  it('lists items in store order unless sorted A–Z', () => {
+    const { rerender } = render(<CatalogTab {...props()} />)
+    expect(rowNames()).toEqual(['Lemons', 'Apples', 'Peas'])
+    rerender(<CatalogTab {...props()} isAlphabetical />)
+    expect(rowNames()).toEqual(['Apples', 'Lemons', 'Peas'])
   })
   it('shows no edit controls on catalog rows', () => {
     render(<CatalogTab {...props()} />)

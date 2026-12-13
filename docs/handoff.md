@@ -76,7 +76,9 @@ passed.
       Add, rename, and (when empty) delete a store; offline those are disabled.
 - [ ] **Sign out:** online and synced, sign out, then sign back in; data reloads
       from the server. Offline, sign-out keeps the cached data.
-- [ ] **Layout:** the header and tabs condense when scrolling, sticky store
+- [ ] **Layout:** the header and tabs condense when scrolling. As soon as the
+      page scrolls, the full-width bar turns frosted and faintly tinted
+      (content blurs beneath it) with a hairline, in both states. Sticky store
       manager headings fade, card corners stay rounded, and dialog headers stay
       fixed. Inputs don't zoom on iOS. Renaming a store, adding a store, and
       adding an item keep the dialog and field above the keyboard, and adding a

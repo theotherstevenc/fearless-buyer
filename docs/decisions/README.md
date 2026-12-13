@@ -16,3 +16,4 @@ the old one instead of rewriting history.
 | [007](007-no-browser-automation.md)                | No browser automation tests                                     | Accepted |
 | [008](008-write-only-error-log.md)                 | Client errors go to a write-only Firestore collection           | Accepted |
 | [009](009-stores-as-scoped-subcollections.md)      | Stores are scoped subcollections                                | Accepted |
+| [010](010-optional-alphabetical-catalog.md)        | A store's catalog can be sorted A–Z on each device              | Accepted |

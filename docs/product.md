@@ -31,7 +31,9 @@ This is the current v1 behavior. Why things work this way is recorded in
 - Groceries belong to named store sections, ordered as you walk the store.
   Labels like "Produce" are enough; aisle numbers are optional text in the name.
 - Items use a custom order within their section, not alphabetical order.
-  Catalog and Grocery List share the same section and item order.
+  Catalog and Grocery List share the same section and item order. A store's
+  catalog can instead be sorted A–Z (see below); the Grocery List always uses
+  store order.
 - New sections go at the end of the route; new items go at the end of their
   section. The store manager refines both orders.
 - Catalog and Grocery List have no section headings: each is one flat list,
@@ -57,6 +59,12 @@ This is the current v1 behavior. Why things work this way is recorded in
 ## Catalog tab
 
 - Shows the items that aren't on the Grocery List, in store order.
+- Each store row in the Stores dialog has a sort icon for that store's
+  catalog: a muted route icon for store order, or a highlighted A–Z icon when
+  sorted alphabetically. Tapping it switches between the two.
+  A–Z ignores case and reads numbers naturally ("Eggs 6" before "Eggs 12").
+  The setting is remembered per store on each device, works offline, and is
+  kept after signing out. It never changes the store's section or item order.
 - Choosing an item adds it to the list (unchecked) and animates it out of the
   catalog. You stay on this tab, so several items can be chosen in a row.
   Focus moves to the next row, and the Grocery List count updates.
@@ -111,7 +119,9 @@ This is the current v1 behavior. Why things work this way is recorded in
 
 - Warm grocer palette in light and dark mode, following the system setting.
   Text meets WCAG AA contrast. The header uses the Kalam display font.
-- The header and tabs stay at the top and shrink while scrolling.
+- The header and tabs stay at the top and shrink while scrolling. Once the
+  page scrolls, the full-width bar turns frosted with a faint brand tint, so
+  content blurs as it passes beneath, with a thin divider at its edge.
 - Touch targets are at least 44×44 points. Focus is always visible. Tabs and
   checkboxes use the correct semantics, and completion isn't shown by color
   alone.
