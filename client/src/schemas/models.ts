@@ -6,16 +6,25 @@ export const sectionSchema = z.object({
   sortOrder: z.number().int().nonnegative(),
   itemCount: z.number().int().nonnegative(),
 })
-export const catalogItemSchema = sectionSchema
-  .omit({ itemCount: true })
-  .extend({ sectionId: z.string().min(1) })
+export const quantitySchema = z.number().int().positive('Quantity must be a whole number greater than zero.')
+export const UNITS = ['count', 'lb', 'oz'] as const
+export const unitSchema = z.enum(UNITS)
+export const amountSchema = z.object({ quantity: quantitySchema, unit: unitSchema })
+// `quantity` and `unit` are the item's usual amount; both are omitted for the default of 1 (count).
+export const catalogItemSchema = sectionSchema.omit({ itemCount: true }).extend({
+  sectionId: z.string().min(1),
+  quantity: quantitySchema.optional(),
+  unit: unitSchema.optional(),
+})
 export const storeSchema = z.object({
   name: nameSchema,
   sortOrder: z.number().int().nonnegative(),
   sectionCount: z.number().int().nonnegative(),
 })
+// `unit` is omitted for counts.
 export const selectionSchema = z.object({
-  quantity: z.number().int().positive('Quantity must be a whole number greater than zero.'),
+  quantity: quantitySchema,
+  unit: unitSchema.optional(),
   completed: z.boolean(),
 })
 export const activeListSchema = z.object({ items: z.record(z.string(), selectionSchema) })
@@ -32,6 +41,8 @@ export interface Store extends z.infer<typeof storeSchema> {
 export interface CatalogItem extends z.infer<typeof catalogItemSchema> {
   id: string
 }
+export type Unit = z.infer<typeof unitSchema>
+export type Amount = z.infer<typeof amountSchema>
 export type Selection = z.infer<typeof selectionSchema>
 export type ActiveList = z.infer<typeof activeListSchema>
 export interface StoreData {

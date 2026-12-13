@@ -11,8 +11,10 @@ import type { CollectionReference, DocumentReference, Transaction } from 'fireba
 
 import { changeSelection, EMPTY_LIST, StaleRevisionError } from '../lib/groceries'
 import { db, householdId } from '../lib/firebase'
+import { isDefaultAmount } from '../lib/amounts'
 import {
   activeListSchema,
+  amountSchema,
   catalogItemSchema,
   nameSchema,
   orderingSchema,
@@ -20,7 +22,7 @@ import {
   selectionSchema,
   storeSchema,
 } from '../schemas/models'
-import type { ActiveList, CatalogItem, Section } from '../schemas/models'
+import type { ActiveList, Amount, CatalogItem, Section } from '../schemas/models'
 
 export const householdRef = doc(db, 'households', householdId)
 export const storesRef = collection(householdRef, 'stores')
@@ -57,6 +59,7 @@ export const updateSelection = async (
   action: ListAction,
 ): Promise<void> => {
   if (action.type === 'quantity') selectionSchema.shape.quantity.parse(action.quantity)
+  if (action.type === 'select' && action.amount) amountSchema.parse(action.amount)
   const updated = changeSelection(list, itemId, action)
   await updateDoc(
     getStoreRefs(storeId).listRef,
@@ -65,6 +68,17 @@ export const updateSelection = async (
     'changedItemId',
     itemId,
   )
+}
+
+// Like list changes, a plain write so it applies offline. The usual amount isn't part of the
+// store layout, so it doesn't bump the layout revision. The default amount removes both fields.
+export const saveUsualAmount = async (storeId: string, itemId: string, amount: Amount): Promise<void> => {
+  const { quantity, unit } = amountSchema.parse(amount)
+  const isDefault = isDefaultAmount({ quantity, unit })
+  await updateDoc(doc(getStoreRefs(storeId).catalogRef, itemId), {
+    quantity: isDefault ? deleteField() : quantity,
+    unit: isDefault ? deleteField() : unit,
+  })
 }
 
 export const resetList = async (storeId: string): Promise<void> => {
@@ -149,7 +163,12 @@ export const saveCatalogItem = async (
             -1,
             ...catalog.filter((item) => item.sectionId === sectionId).map((item) => item.sortOrder),
           ) + 1
-    const item = catalogItemSchema.parse({ name, sectionId, sortOrder })
+    // Renames and moves keep the item's usual amount.
+    const usualAmount =
+      stored?.quantity !== undefined && stored.unit !== undefined
+        ? { quantity: stored.quantity, unit: stored.unit }
+        : {}
+    const item = catalogItemSchema.parse({ name, sectionId, sortOrder, ...usualAmount })
     if (!stored || stored.sectionId !== sectionId) {
       transaction.update(section.ref, {
         itemCount: sectionSchema.parse(section.data()).itemCount + 1,

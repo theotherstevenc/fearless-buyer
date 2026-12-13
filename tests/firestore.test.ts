@@ -132,6 +132,22 @@ describe('active-list validation', () => {
       }),
     )
   })
+  it('accepts a weighed selection from the service and denies unknown units', async () => {
+    const list = doc(one, `${path}/shoppingLists/active`)
+    await services.updateSelection(storeId, EMPTY_LIST, 'lemons', {
+      type: 'select',
+      amount: { quantity: 2, unit: 'lb' },
+    })
+    expect((await getDoc(list)).data()?.items).toEqual({
+      lemons: { quantity: 2, unit: 'lb', completed: false },
+    })
+    await assertFails(
+      updateDoc(list, {
+        'items.apples': { quantity: 1, unit: 'kg', completed: false },
+        changedItemId: 'apples',
+      }),
+    )
+  })
   it('denies unknown products, extra fields, and invalid completion types', async () => {
     const list = doc(one, `${path}/shoppingLists/active`)
     await assertFails(
@@ -250,6 +266,35 @@ describe('catalog and section integrity', () => {
     batch.update(doc(one, `${path}/sections/frozen`), { itemCount: 1, lastItemId: 'lemons' })
     await assertSucceeds(batch.commit())
     expect((await getDoc(doc(one, `${path}/sections/produce`))).data()?.itemCount).toBe(1)
+  })
+  it('saves and clears a usual amount, and keeps it through a rename', async () => {
+    const lemons = doc(one, `${path}/catalog/lemons`)
+    await services.saveUsualAmount(storeId, 'lemons', { quantity: 3, unit: 'oz' })
+    expect((await getDoc(lemons)).data()).toMatchObject({ quantity: 3, unit: 'oz' })
+    expect((await getDoc(doc(one, `${path}/metadata/ordering`))).data()?.revision).toBe(0)
+    const item = {
+      id: 'lemons',
+      name: 'Lemons',
+      sectionId: 'produce',
+      sortOrder: 0,
+      quantity: 3,
+      unit: 'oz' as const,
+    }
+    await services.saveCatalogItem(storeId, 'Meyer lemons', 'produce', [item], 0, item)
+    expect((await getDoc(lemons)).data()).toMatchObject({ name: 'Meyer lemons', quantity: 3, unit: 'oz' })
+    await services.saveUsualAmount(storeId, 'lemons', { quantity: 1, unit: 'count' })
+    const cleared = (await getDoc(lemons)).data()
+    expect(cleared).not.toHaveProperty('quantity')
+    expect(cleared).not.toHaveProperty('unit')
+  })
+  it.each([
+    { quantity: 2 },
+    { unit: 'lb' },
+    { quantity: 1.5, unit: 'lb' },
+    { quantity: 0, unit: 'lb' },
+    { quantity: 2, unit: 'kg' },
+  ])('denies an invalid usual amount %o', async (amount) => {
+    await assertFails(updateDoc(doc(one, `${path}/catalog/lemons`), amount))
   })
   it('denies missing sections, forged counts, empty names and invalid order', async () => {
     await assertFails(

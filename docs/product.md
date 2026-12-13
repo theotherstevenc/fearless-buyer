@@ -73,6 +73,20 @@ This is the current v1 behavior. Why things work this way is recorded in
 - When everything is chosen, the catalog shows "You're all set. Happy
   shopping!"
 - Catalog rows have no Edit action. Items are edited in the store manager.
+- Long-pressing a catalog row sets that item's usual amount. The row turns
+  into **− amount + · unit · ✓** at the same height; ✓ saves, and tapping the
+  item name, Escape, or tapping elsewhere cancels. The row darkens while held
+  (with a short vibration on Android) so the press is visible before the
+  editor opens. Holding + or − keeps counting. After saving, the row is
+  briefly highlighted and screen readers announce the new amount. Amounts are whole numbers with no maximum, in
+  ct (count, the default), lb, or oz. The unit control shows the short form;
+  its menu lists the full names. Keyboard and screen reader users reach the
+  same editor through a "Set usual amount" button that appears on focus.
+- The usual amount is shared by both members, kept per store, and remembered
+  until changed. Setting it never adds the item; choosing the item adds it at
+  that amount. Saving 1 (count) returns the item to the default.
+- Amounts other than 1 (count) appear as a muted label, such as "×2" or
+  "1 lb", on the catalog row and on the Grocery List row.
 
 ## Adding items and managing the store
 
@@ -133,9 +147,12 @@ This is the current v1 behavior. Why things work this way is recorded in
 
 ## Out of scope for v1
 
-- Quantity controls. Each list entry still stores `quantity: 1`, so a v2
-  control needs no data or rules change. A modal, an inline stepper, and a
-  tap-to-open chip were tried and rejected as clunky.
+- Changing an amount from the Grocery List. Amounts are set only in the
+  catalog; remove the item and choose it again to change it.
+- Fractional amounts (such as 1.5 lb) and units beyond count, lb, and oz.
+- An always-visible quantity control. A modal, an inline stepper, and a
+  tap-to-open chip were tried and rejected as clunky, which is why the amount
+  editor is reached by long-press.
 - Catalog search. It was removed for now; the filter helper remains in
   `lib/groceries.ts` so it can return.
 - Multiple households, store reordering, a combined list across stores,

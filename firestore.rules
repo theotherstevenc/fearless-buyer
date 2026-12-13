@@ -52,11 +52,15 @@ service cloud.firestore {
       return getAfter(path).data.sectionCount == get(path).data.sectionCount - 1 &&
         getAfter(path).data.lastSectionId == sectionId;
     }
+    function validUnit(value) {
+      return value in ['count', 'lb', 'oz'];
+    }
     function validSelection(householdId, storeId, items, itemId) {
       return items[itemId] is map &&
-        items[itemId].keys().hasOnly(['quantity', 'completed']) &&
+        items[itemId].keys().hasOnly(['quantity', 'unit', 'completed']) &&
         items[itemId].keys().hasAll(['quantity', 'completed']) &&
         items[itemId].quantity is int && items[itemId].quantity > 0 &&
+        validUnit(items[itemId].get('unit', 'count')) &&
         items[itemId].completed is bool &&
         exists(catalogPath(householdId, storeId, itemId));
     }
@@ -90,9 +94,15 @@ service cloud.firestore {
           (!existsAfter(path) || getAfter(path).data.sectionId != sectionId))
       );
     }
+    // The usual amount is optional, but `quantity` and `unit` are always saved together.
+    function validUsualAmount(data) {
+      return (!('quantity' in data) && !('unit' in data)) ||
+        (data.quantity is int && data.quantity > 0 && 'unit' in data && validUnit(data.unit));
+    }
     function validCatalog(data, householdId, storeId) {
-      return data.keys().hasOnly(['name', 'sectionId', 'sortOrder', 'updatedAt']) &&
+      return data.keys().hasOnly(['name', 'sectionId', 'sortOrder', 'quantity', 'unit', 'updatedAt']) &&
         validName(data.name) && data.sortOrder is int && data.sortOrder >= 0 &&
+        validUsualAmount(data) &&
         data.sectionId is string && existsAfter(sectionPath(householdId, storeId, data.sectionId));
     }
     function countIncreased(householdId, storeId, sectionId, itemId) {

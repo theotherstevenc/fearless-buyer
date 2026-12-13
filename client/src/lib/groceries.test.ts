@@ -61,6 +61,18 @@ describe('changeSelection', () => {
     expect(changeSelection(multiple, 'lemons', { type: 'select' })).toEqual(multiple)
     expect(fixtureData.list.items).toEqual({})
   })
+  it('copies the usual amount when selecting, leaving the unit out for counts', () => {
+    const weighed = changeSelection(fixtureData.list, 'lemons', {
+      type: 'select',
+      amount: { quantity: 2, unit: 'lb' },
+    })
+    expect(weighed.items.lemons).toEqual({ quantity: 2, unit: 'lb', completed: false })
+    const counted = changeSelection(fixtureData.list, 'lemons', {
+      type: 'select',
+      amount: { quantity: 3, unit: 'count' },
+    })
+    expect(counted.items.lemons).toEqual({ quantity: 3, completed: false })
+  })
   it('sets completion without affecting quantity or other selections', () => {
     const list = {
       items: { lemons: { quantity: 3, completed: false }, apples: { quantity: 1, completed: false } },

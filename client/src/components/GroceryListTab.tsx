@@ -1,6 +1,7 @@
 import { Check, RotateCcw, ShoppingBasket, X } from 'lucide-react'
 import { useState } from 'react'
 
+import { describeAmount, formatAmount, getAmount } from '../lib/amounts'
 import { groupGroceries } from '../lib/groceries'
 import type { StoreData } from '../schemas/models'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -35,12 +36,14 @@ export const GroceryListTab = ({
         <ul className="rows item-list">
           {items.map((item) => {
             const selection = data.list.items[item.id]
+            const amount = getAmount(selection)
+            const spokenAmount = describeAmount(amount)
             return (
               <li key={item.id} className={`grocery-row ${selection.completed ? 'row-completed' : ''}`}>
                 <button
                   role="checkbox"
                   aria-checked={selection.completed}
-                  aria-label={`${item.name} in cart`}
+                  aria-label={`${item.name}${spokenAmount ? `, ${spokenAmount},` : ''} in cart`}
                   className="check-item"
                   disabled={isBusy}
                   onClick={() => {
@@ -51,6 +54,11 @@ export const GroceryListTab = ({
                     {selection.completed && <Check size={17} aria-hidden="true" />}
                   </span>
                   <span className="item-name">{item.name}</span>
+                  {spokenAmount && (
+                    <span className="amount-label" aria-hidden="true">
+                      {formatAmount(amount)}
+                    </span>
+                  )}
                   {selection.completed && <span className="sr-only">Complete</span>}
                 </button>
                 <button

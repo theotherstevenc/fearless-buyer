@@ -48,6 +48,7 @@ vi.mock('./services/groceries', () => ({
   resetList: vi.fn(),
   saveCatalogItem: vi.fn(),
   saveSection: vi.fn(),
+  saveUsualAmount: vi.fn(),
   updateSelection: vi.fn(),
 }))
 
@@ -219,6 +220,7 @@ describe('App', () => {
 
     expect(updateSelection).toHaveBeenCalledWith('trader-joes', fixtureData.list, 'lemons', {
       type: 'select',
+      amount: { quantity: 1, unit: 'count' },
     })
     expect(screen.getByRole('button', { name: 'Add Apples to List' })).toBeEnabled()
   })

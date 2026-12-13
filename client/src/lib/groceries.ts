@@ -1,7 +1,8 @@
 import { FirebaseError } from 'firebase/app'
 import { ZodError } from 'zod'
 
-import type { ActiveList, CatalogItem, GroceryGroup, Section, Selection } from '../schemas/models'
+import type { ActiveList, Amount, CatalogItem, GroceryGroup, Section, Selection } from '../schemas/models'
+import { DEFAULT_AMOUNT } from './amounts'
 
 export const EMPTY_LIST: ActiveList = { items: {} }
 
@@ -53,7 +54,7 @@ export const changeSelection = (
   list: ActiveList,
   itemId: string,
   action:
-    | { type: 'select' }
+    | { type: 'select'; amount?: Amount }
     | { type: 'remove' }
     | { type: 'quantity'; quantity: number }
     | { type: 'complete'; completed: boolean },
@@ -62,7 +63,11 @@ export const changeSelection = (
   const current: Selection | undefined = items[itemId]
   switch (action.type) {
     case 'select':
-      if (!current) items[itemId] = { quantity: 1, completed: false }
+      if (!current) {
+        const { quantity, unit } = action.amount ?? DEFAULT_AMOUNT
+        items[itemId] =
+          unit === 'count' ? { quantity, completed: false } : { quantity, unit, completed: false }
+      }
       break
     case 'remove':
       delete items[itemId]

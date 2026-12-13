@@ -23,6 +23,8 @@ the reasons behind the main choices are in [`decisions/`](decisions/).
 | `App.tsx`                      | Auth gate, header, store switching, tabs, connection state, sign-out, and the store manager entry point                                                                                                                                                  |
 | `lib/firebase.ts`              | SDK setup, persistent multi-tab Firestore cache, emulator wiring, and the production config guard                                                                                                                                                        |
 | `lib/groceries.ts`             | Pure helpers: `sortSections`, `sortItemsByName`, catalog/list projection, list changes, `StaleRevisionError`, and `getErrorMessage`                                                                                                                      |
+| `lib/amounts.ts`               | Usual-amount helpers: defaults (1, count), visible labels ("×2", "1 lb"), and spoken descriptions                                                                                                                                                        |
+| `hooks/useLongPress.ts`        | Long-press (and context menu) detection for catalog rows; swallows the click that follows a long press                                                                                                                                                   |
 | `lib/reportError.ts`           | `reportError(context, error)`: logs to the console and forwards to the error log once it is installed                                                                                                                                                    |
 | `schemas/models.ts`            | Zod schemas for every Firestore document and form; TypeScript types come from `z.infer`                                                                                                                                                                  |
 | `services/groceries.ts`        | All Firestore writes ([ADR 002](decisions/002-plain-writes-for-list-changes.md), [ADR 006](decisions/006-services-as-module-singletons.md))                                                                                                              |
@@ -54,15 +56,15 @@ Everything lives under one provisioned household, `households/{householdId}`
 `…/stores/{storeId}` ([ADR 009](decisions/009-stores-as-scoped-subcollections.md));
 below, `…` stands for `households/{id}/stores/{storeId}`.
 
-| Document                           | Contents                                                                                                                                            |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `households/{id}`                  | `memberUids` (the two Auth UIDs). Clients can read it but never write it.                                                                           |
-| `households/{id}/stores/{storeId}` | `name`, `sortOrder`, `sectionCount`, `lastSectionId`, `updatedAt`. Scripts use a name slug as the ID (`trader-joes`); the app uses auto IDs         |
-| `…/sections/{sectionId}`           | `name`, `sortOrder`, `itemCount`, `lastItemId`, `updatedAt`                                                                                         |
-| `…/catalog/{itemId}`               | `name`, `sectionId`, `sortOrder`, `updatedAt`                                                                                                       |
-| `…/shoppingLists/active`           | `items`: a map of catalog item ID → `{ quantity: 1, completed }`, plus `changedItemId` ([ADR 001](decisions/001-single-active-list-document.md))    |
-| `…/metadata/ordering`              | `revision`, the management conflict check ([ADR 003](decisions/003-global-ordering-revision.md))                                                    |
-| `households/{id}/errors/{autoId}`  | Client error reports: `context`, `message`, `stack`, `userAgent`, `uid`, `createdAt`. Write-only ([ADR 008](decisions/008-write-only-error-log.md)) |
+| Document                           | Contents                                                                                                                                             |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `households/{id}`                  | `memberUids` (the two Auth UIDs). Clients can read it but never write it.                                                                            |
+| `households/{id}/stores/{storeId}` | `name`, `sortOrder`, `sectionCount`, `lastSectionId`, `updatedAt`. Scripts use a name slug as the ID (`trader-joes`); the app uses auto IDs          |
+| `…/sections/{sectionId}`           | `name`, `sortOrder`, `itemCount`, `lastItemId`, `updatedAt`                                                                                          |
+| `…/catalog/{itemId}`               | `name`, `sectionId`, `sortOrder`, `updatedAt`, and an optional usual amount (`quantity` with `unit`: `count`, `lb`, or `oz`)                         |
+| `…/shoppingLists/active`           | `items`: a map of catalog item ID → `{ quantity, unit?, completed }`, plus `changedItemId` ([ADR 001](decisions/001-single-active-list-document.md)) |
+| `…/metadata/ordering`              | `revision`, the management conflict check ([ADR 003](decisions/003-global-ordering-revision.md))                                                     |
+| `households/{id}/errors/{autoId}`  | Client error reports: `context`, `message`, `stack`, `userAgent`, `uid`, `createdAt`. Write-only ([ADR 008](decisions/008-write-only-error-log.md))  |
 
 - IDs are permanent; position is only `sortOrder`. Rows are sorted by section
   order, then item order, then ID as a tie-breaker.
