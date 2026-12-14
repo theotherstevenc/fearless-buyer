@@ -1,4 +1,5 @@
 import {
+  arrayUnion,
   collection,
   deleteField,
   doc,
@@ -12,6 +13,7 @@ import type { CollectionReference, DocumentReference, Transaction } from 'fireba
 import { changeSelection, EMPTY_LIST, StaleRevisionError } from '../lib/groceries'
 import { db, householdId } from '../lib/firebase'
 import { isDefaultAmount } from '../lib/amounts'
+import { getTripId, getTripTiming } from '../lib/tripTiming'
 import {
   activeListSchema,
   amountSchema,
@@ -22,7 +24,7 @@ import {
   selectionSchema,
   storeSchema,
 } from '../schemas/models'
-import type { ActiveList, Amount, CatalogItem, Section } from '../schemas/models'
+import type { ActiveList, Amount, CatalogItem, Section, Selection, TripEvent } from '../schemas/models'
 
 export const householdRef = doc(db, 'households', householdId)
 export const storesRef = collection(householdRef, 'stores')
@@ -49,9 +51,24 @@ export const getStoreRefs = (storeId: string): StoreRefs => {
 
 type ListAction = Parameters<typeof changeSelection>[2]
 
+const listWrite = (list: ActiveList, itemId: string, selection: Selection | undefined) => {
+  const before = list.items[itemId]?.completed ?? null
+  const after = selection?.completed ?? null
+  const fields = [
+    new FieldPath('items', itemId),
+    selection ?? deleteField(),
+    'changedItemId',
+    itemId,
+    'writeTripId',
+    getTripId(list),
+  ] as const
+  if (before === after) return fields
+  const event: TripEvent = { id: doc(storesRef).id, before, after, at: Date.now() }
+  return [...fields, 'tripEvents', arrayUnion(event)] as const
+}
+
 // A plain write (not a transaction) so Firestore shows the change on this device immediately and
-// syncs it in the background, including while offline. Only the one item's entry is written, and
-// the security rules still validate it on the server; if they reject it, Firestore rolls it back.
+// syncs it in the background, including while offline. The item and its timing event change together.
 export const updateSelection = async (
   storeId: string,
   list: ActiveList,
@@ -61,13 +78,8 @@ export const updateSelection = async (
   if (action.type === 'quantity') selectionSchema.shape.quantity.parse(action.quantity)
   if (action.type === 'select' && action.amount) amountSchema.parse(action.amount)
   const updated = changeSelection(list, itemId, action)
-  await updateDoc(
-    getStoreRefs(storeId).listRef,
-    new FieldPath('items', itemId),
-    updated.items[itemId] ?? deleteField(),
-    'changedItemId',
-    itemId,
-  )
+  const [field, value, ...fields] = listWrite(list, itemId, updated.items[itemId])
+  await updateDoc(getStoreRefs(storeId).listRef, field, value, ...fields)
 }
 
 // Like list changes, a plain write so it applies offline. The usual amount isn't part of the
@@ -81,11 +93,38 @@ export const saveUsualAmount = async (storeId: string, itemId: string, amount: A
   })
 }
 
-export const resetList = async (storeId: string): Promise<void> => {
-  const { listRef } = getStoreRefs(storeId)
+export const newActiveList = (): ActiveList => ({ ...EMPTY_LIST, tripId: doc(storesRef).id })
+
+export const archiveTripTiming = async (
+  transaction: Transaction,
+  storeRef: DocumentReference,
+  list: ActiveList,
+): Promise<void> => {
+  const timing = getTripTiming(list)
+  if (!timing) return
+  const ref = doc(storeRef, 'shoppingTrips', getTripId(list))
+  if ((await transaction.get(ref)).exists()) return
+  transaction.set(ref, { ...timing, durationMs: timing.finishedAt - timing.startedAt })
+}
+
+export const saveTripTiming = async (storeId: string, tripId: string): Promise<void> => {
+  const { listRef, storeRef } = getStoreRefs(storeId)
   await runTransaction(db, async (transaction) => {
-    await transaction.get(listRef)
-    transaction.set(listRef, EMPTY_LIST)
+    const snapshot = await transaction.get(listRef)
+    if (!snapshot.exists()) return
+    const list = activeListSchema.parse(snapshot.data())
+    if (getTripId(list) === tripId) await archiveTripTiming(transaction, storeRef, list)
+  })
+}
+
+export const resetList = async (storeId: string): Promise<void> => {
+  const { listRef, storeRef } = getStoreRefs(storeId)
+  const nextList = newActiveList()
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(listRef)
+    if (!snapshot.exists()) throw new Error('Store setup is incomplete. Create the active list first.')
+    await archiveTripTiming(transaction, storeRef, activeListSchema.parse(snapshot.data()))
+    transaction.set(listRef, nextList)
   })
 }
 
@@ -247,11 +286,12 @@ export const deleteCatalogItem = async (
     const storedSection = sectionSchema.parse(section.data())
     if (storedSection.itemCount === 0)
       throw new Error('The store section count is inconsistent. Please retry.')
-    activeListSchema.parse(list.data())
+    const activeList = activeListSchema.parse(list.data())
     transaction.delete(current.ref)
     transaction.update(section.ref, { itemCount: storedSection.itemCount - 1, lastItemId: itemId })
     // Include removal even when unselected, so a concurrent selection cannot leave an orphan.
-    transaction.update(listRef, new FieldPath('items', itemId), deleteField(), 'changedItemId', itemId)
+    const [field, value, ...fields] = listWrite(activeList, itemId, undefined)
+    transaction.update(listRef, field, value, ...fields)
     transaction.set(orderRef, { revision: revision + 1 })
   })
 }

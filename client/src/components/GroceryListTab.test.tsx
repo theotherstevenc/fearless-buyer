@@ -15,6 +15,8 @@ describe('GroceryListTab', () => {
     },
     isBusy: false,
     isResetDisabled: false,
+    isTripTimingProvisional: false,
+    tripTiming: null,
     onComplete: vi.fn().mockResolvedValue(true),
     onRemove: vi.fn().mockResolvedValue(true),
     onReset: vi.fn().mockResolvedValue(true),
@@ -70,5 +72,55 @@ describe('GroceryListTab', () => {
     await user.click(screen.getByRole('button', { name: 'New list' }))
     await user.click(screen.getByRole('button', { name: 'Start new list' }))
     expect(callbacks.onReset).toHaveBeenCalledOnce()
+  })
+  it('announces the store Wrapped and labels a time that has not synced', () => {
+    const callbacks = props()
+    const data = { ...callbacks.data, list: { items: { lemons: { quantity: 1, completed: true } } } }
+    const timing = { startedAt: 0, finishedAt: 1_104_000 }
+    const { rerender } = render(
+      <GroceryListTab
+        {...callbacks}
+        data={data}
+        storeName="Trader Joe's"
+        tripTiming={timing}
+        isTripTimingProvisional
+      />,
+    )
+    expect(screen.getByRole('status')).toHaveTextContent("Trader Joe's Wrapped")
+    expect(screen.getByRole('status')).toHaveTextContent('You checked off your list in a speedy 18 mins.')
+    expect(screen.getByText('Your time may update after sync.')).toBeInTheDocument()
+
+    rerender(<GroceryListTab {...callbacks} data={data} tripTiming={timing} />)
+    expect(screen.getByRole('status')).toHaveTextContent('Fearless Wrapped')
+    expect(screen.queryByText('Your time may update after sync.')).not.toBeInTheDocument()
+  })
+  it('closes the Wrapped overlay until the list is finished again', async () => {
+    const callbacks = props()
+    const finished = { ...callbacks.data, list: { items: { lemons: { quantity: 1, completed: true } } } }
+    const unfinished = { ...callbacks.data, list: { items: { lemons: { quantity: 1, completed: false } } } }
+    const timing = { startedAt: 0, finishedAt: 1_000 }
+    const { rerender } = render(<GroceryListTab {...callbacks} data={finished} tripTiming={timing} />)
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('button', { name: 'Close Wrapped' }))
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+
+    rerender(<GroceryListTab {...callbacks} data={unfinished} tripTiming={null} />)
+    rerender(<GroceryListTab {...callbacks} data={finished} tripTiming={timing} />)
+    expect(screen.getByRole('status')).toHaveTextContent('Fearless Wrapped')
+  })
+  it('lets shoppers start over after removing all items from an unfinished trip', () => {
+    const callbacks = props()
+    render(
+      <GroceryListTab
+        {...callbacks}
+        data={{
+          ...callbacks.data,
+          list: { items: {}, tripEvents: [{ id: 'check', before: false, after: true, at: 10 }] },
+        }}
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'New list' })).toBeEnabled()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 })

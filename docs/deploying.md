@@ -47,6 +47,13 @@ The script:
 
 To rehearse safely first, `npm run rehearse:production` runs the script against fresh, throwaway emulators (stop `npm run dev` first; both use the same ports). Type `demo-fearless-buyer-rehearsal` when asked. Nothing is saved when it finishes.
 
+## Releasing shopping trip timing
+
+Deploy the updated Firestore rules before the new Hosting build. Existing
+active lists do not need a migration. Once a list receives its first timing
+write or is reset, older builds can no longer change its checkmarks or reset
+it, so both shoppers should sync and reload from the update banner.
+
 ## Moving to stores (historical)
 
 Households created before stores existed keep their sections, catalog, list, and ordering directly under the household. `scripts/migrateToStores.ts` copies them into `households/<household>/stores/trader-joes` with the same document IDs, in one atomic write, then checks the counts. It uses the same credentials as production setup, asks you to type the project ID, and stops without changes if the household already has stores.

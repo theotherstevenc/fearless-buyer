@@ -77,6 +77,49 @@ service cloud.firestore {
         (itemId is string && itemId.size() > 0 && changed.hasOnly([itemId]) &&
           (!(itemId in items) || validSelection(householdId, storeId, items, itemId)));
     }
+    function validTripId(value) {
+      return value is string && value.matches('[a-zA-Z0-9]{20}');
+    }
+    function emptyTrip(data) {
+      return data.keys().hasOnly(['items', 'tripId']) &&
+        data.items.size() == 0 && validTripId(data.tripId);
+    }
+    function selectionStatus(items, itemId) {
+      return itemId in items ? items[itemId].completed : null;
+    }
+    function validTripEvent(event, before, after) {
+      return event is map && event.keys().hasOnly(['id', 'before', 'after', 'at']) &&
+        validTripId(event.id) && event.before == before && event.after == after &&
+        event.at is int && event.at >= 0;
+    }
+    function validTripEvents(data, itemId) {
+      let before = selectionStatus(resource.data.items, itemId);
+      let after = selectionStatus(data.items, itemId);
+      let previous = resource.data.get('tripEvents', []);
+      let events = data.get('tripEvents', []);
+      return events is list && (before == after ? events == previous :
+        events.size() == previous.size() + 1 &&
+        validTripEvent(events[previous.size()], before, after) &&
+        events == previous.concat([events[previous.size()]]));
+    }
+    function validTripListUpdate(householdId, storeId, data) {
+      let itemId = data.get('changedItemId', '');
+      let tripId = resource.data.get('tripId', 'legacy');
+      return data.get('tripId', 'legacy') == tripId && data.writeTripId == tripId &&
+        itemId is string && itemId.size() > 0 &&
+        data.items.diff(resource.data.items).affectedKeys().hasOnly([itemId]) &&
+        (!(itemId in data.items) || validSelection(householdId, storeId, data.items, itemId)) &&
+        validTripEvents(data, itemId);
+    }
+    function validTripTiming(householdId, storeId, tripId) {
+      let data = request.resource.data;
+      let active = get(listPath(householdId, storeId)).data;
+      return active.get('tripId', 'legacy') == tripId && active.get('tripEvents', []).size() > 0 &&
+        data.keys().hasOnly(['startedAt', 'finishedAt', 'durationMs']) &&
+        data.startedAt is int && data.startedAt >= 0 && data.finishedAt is int &&
+        data.durationMs is int && data.durationMs >= 0 &&
+        data.durationMs == data.finishedAt - data.startedAt;
+    }
     function validSection(data) {
       return data.keys().hasOnly(['name', 'sortOrder', 'itemCount', 'lastItemId', 'updatedAt']) &&
         validName(data.name) && data.sortOrder is int && data.sortOrder >= 0 &&
@@ -159,12 +202,24 @@ service cloud.firestore {
         match /shoppingLists/active {
           allow read: if member(householdId);
           allow create: if member(householdId) && existsAfter(storePath(householdId, storeId)) &&
-            request.resource.data.keys().hasOnly(['items', 'changedItemId']) &&
-            request.resource.data.items is map && validListCreate(householdId, storeId);
+            request.resource.data.items is map && (emptyTrip(request.resource.data) ||
+              (request.resource.data.keys().hasOnly(['items', 'changedItemId']) &&
+                validListCreate(householdId, storeId)));
           allow update: if member(householdId) &&
-            request.resource.data.keys().hasOnly(['items', 'changedItemId']) &&
-            request.resource.data.items is map && validListUpdate(householdId, storeId);
+            request.resource.data.keys().hasOnly(['items', 'changedItemId', 'tripId', 'writeTripId', 'tripEvents']) &&
+            request.resource.data.items is map && (
+              (emptyTrip(request.resource.data) && request.resource.data.tripId != resource.data.get('tripId', 'legacy')) ||
+              ('writeTripId' in request.resource.data && validTripListUpdate(householdId, storeId, request.resource.data)) ||
+              (resource.data.keys().hasOnly(['items', 'changedItemId']) &&
+                request.resource.data.keys().hasOnly(['items', 'changedItemId']) &&
+                validListUpdate(householdId, storeId))
+            );
           allow delete: if member(householdId) && !existsAfter(storePath(householdId, storeId));
+        }
+        match /shoppingTrips/{tripId} {
+          allow read: if member(householdId);
+          allow create: if member(householdId) && validTripTiming(householdId, storeId, tripId);
+          allow update, delete: if false;
         }
         match /metadata/ordering {
           allow read: if member(householdId);

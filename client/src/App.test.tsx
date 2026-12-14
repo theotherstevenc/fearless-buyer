@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from './App'
-import { saveCatalogItem, updateSelection } from './services/groceries'
+import { saveCatalogItem, saveTripTiming, updateSelection } from './services/groceries'
 import { signOutOfDevice } from './services/session'
 import { fixtureData } from './test/fixtures'
 
@@ -16,8 +16,10 @@ vi.mock('./hooks/useConnectivity', () => ({ useConnectivity: () => connectivity.
 const householdState = vi.hoisted(() => ({
   invalidCount: 0,
   isFromCache: false,
+  hasPendingListWrites: false,
   isLoading: false,
   error: '',
+  hasFinishedTrip: false,
 }))
 vi.mock('./hooks/useStores', () => ({
   useStores: () => ({
@@ -33,9 +35,22 @@ vi.mock('./hooks/useStores', () => ({
 }))
 vi.mock('./hooks/useStoreData', () => ({
   useStoreData: (storeId: string) => ({
-    data: householdState.isLoading ? null : { ...fixtureData, storeId },
+    data: householdState.isLoading
+      ? null
+      : {
+          ...fixtureData,
+          storeId,
+          list: householdState.hasFinishedTrip
+            ? {
+                tripId: 'trip-id',
+                items: { lemons: { quantity: 1, completed: true } },
+                tripEvents: [{ id: 'check', before: false, after: true, at: 100 }],
+              }
+            : fixtureData.list,
+        },
     isLoading: householdState.isLoading,
     isFromCache: householdState.isFromCache,
+    hasPendingListWrites: householdState.hasPendingListWrites,
     invalidCount: householdState.invalidCount,
     error: householdState.error,
     retry: vi.fn(),
@@ -48,6 +63,7 @@ vi.mock('./services/groceries', () => ({
   resetList: vi.fn(),
   saveCatalogItem: vi.fn(),
   saveSection: vi.fn(),
+  saveTripTiming: vi.fn().mockResolvedValue(undefined),
   saveUsualAmount: vi.fn(),
   updateSelection: vi.fn(),
 }))
@@ -57,8 +73,11 @@ beforeEach(() => {
   connectivity.isOnline = true
   householdState.invalidCount = 0
   householdState.isFromCache = false
+  householdState.hasPendingListWrites = false
+  householdState.hasFinishedTrip = false
   householdState.isLoading = false
   householdState.error = ''
+  vi.mocked(saveTripTiming).mockClear()
   vi.mocked(signOutOfDevice).mockReset().mockResolvedValue(undefined)
 })
 
@@ -97,6 +116,27 @@ describe('App', () => {
     render(<App />)
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Offline Buyer')
     expect(screen.getAllByText('List changes will sync when you reconnect.')).toHaveLength(2)
+  })
+  it('celebrates a pending offline finish immediately but saves it only after sync', async () => {
+    householdState.hasFinishedTrip = true
+    householdState.hasPendingListWrites = true
+    connectivity.isOnline = false
+    const { rerender } = render(<App />)
+
+    expect(screen.getByText("Trader Joe's Wrapped")).toBeInTheDocument()
+    expect(screen.getByText("Trader Joe's Wrapped").parentElement).toHaveTextContent(
+      'a fearless flash, under 1 min',
+    )
+    expect(saveTripTiming).not.toHaveBeenCalled()
+
+    connectivity.isOnline = true
+    rerender(<App />)
+    expect(saveTripTiming).not.toHaveBeenCalled()
+
+    householdState.hasPendingListWrites = false
+    rerender(<App />)
+    await waitFor(() => expect(saveTripTiming).toHaveBeenCalledWith('trader-joes', 'trip-id'))
+    expect(screen.queryByText('Your time may update after sync.')).not.toBeInTheDocument()
   })
 
   describe('loading notice', () => {

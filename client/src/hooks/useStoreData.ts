@@ -13,6 +13,7 @@ interface StoreDataResult {
   data: StoreData | null
   isLoading: boolean
   isFromCache: boolean
+  hasPendingListWrites: boolean
   /** Section and catalog documents that failed validation and are hidden. */
   invalidCount: number
   error: string | null
@@ -50,6 +51,7 @@ export const useStoreData = (storeId: string | null): StoreDataResult => {
     data: null,
     isLoading: true,
     isFromCache: true,
+    hasPendingListWrites: false,
     invalidCount: 0,
     error: null,
   })
@@ -58,16 +60,31 @@ export const useStoreData = (storeId: string | null): StoreDataResult => {
 
   useEffect(() => {
     if (!storeId) {
-      setState({ data: null, isLoading: false, isFromCache: false, invalidCount: 0, error: null })
+      setState({
+        data: null,
+        isLoading: false,
+        isFromCache: false,
+        hasPendingListWrites: false,
+        invalidCount: 0,
+        error: null,
+      })
       return
     }
     let disposed = false
     let failed = false
     const cached = new Map<SnapshotKey, boolean>()
     const invalid = { sections: 0, catalog: 0 }
+    let hasPendingListWrites = false
     const { sectionsRef, catalogRef, listRef, orderRef } = getStoreRefs(storeId)
     const data: StoreData = { storeId, sections: [], catalog: [], list: { items: {} }, revision: 0 }
-    setState({ data: null, isLoading: true, isFromCache: true, invalidCount: 0, error: null })
+    setState({
+      data: null,
+      isLoading: true,
+      isFromCache: true,
+      hasPendingListWrites: false,
+      invalidCount: 0,
+      error: null,
+    })
 
     const fail = (error: unknown) => {
       if (disposed) return
@@ -93,6 +110,7 @@ export const useStoreData = (storeId: string | null): StoreDataResult => {
         data: { ...data },
         isLoading: false,
         isFromCache: [...cached.values()].some(Boolean),
+        hasPendingListWrites,
         invalidCount: invalid.sections + invalid.catalog,
         error: null,
       })
@@ -129,6 +147,7 @@ export const useStoreData = (storeId: string | null): StoreDataResult => {
             if (!snapshot.exists())
               throw new Error('Store setup is incomplete. Create the active list first.')
             data.list = activeListSchema.parse(snapshot.data())
+            hasPendingListWrites = snapshot.metadata.hasPendingWrites
           }),
         fail,
       ),

@@ -11,7 +11,7 @@ interface Operation {
   /** Runs one async operation at a time. Resolves `true` on success; on failure, logs and sets `error`. */
   run: (operation: () => Promise<void>, logLabel: string, toMessage?: ToMessage) => Promise<boolean>
   /** Reports a failure from work that doesn't go through `run`, such as background list writes. */
-  fail: (error: unknown, logLabel: string) => void
+  fail: (error: unknown, logLabel: string, toMessage?: ToMessage) => void
   clearError: () => void
 }
 

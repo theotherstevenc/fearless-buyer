@@ -53,8 +53,22 @@ This is the current v1 behavior. Why things work this way is recorded in
   this tab.
 - A footer shows "N of M in cart" and **New list**. New list asks for
   confirmation, then clears every selection and checkmark in the current
-  store. The catalog and store order stay as they are. No list history is
-  kept, and there is no automatic weekly reset.
+  store. The catalog and store order stay as they are. There is no automatic
+  weekly reset.
+- The first checkmark starts a shared timer for that store's list. When a
+  checkmark finishes the list, **[Store name] Wrapped** pops up over the list
+  with a playful, rounded take on the elapsed time, such as "a speedy 21 mins"
+  or "just under 30 mins", plus a short note of encouragement that grows warmer
+  on longer trips. Shoppers can close it or tap
+  outside it; it returns the next time the
+  list is finished. A single-item trip takes under a second. Removing an unchecked item does not
+  finish the trip.
+- Time between checks includes breaks, app closes, and store switches.
+  **New list** discards unfinished timing. Adding or unchecking items after
+  finishing does not change the first saved time.
+- An offline finish shows a time right away that may change after sync.
+  Completed trips save their start, finish, and duration for future reports;
+  item contents are not archived and there is no in-app history screen.
 
 ## Catalog tab
 
@@ -157,4 +171,4 @@ This is the current v1 behavior. Why things work this way is recorded in
   `lib/groceries.ts` so it can return.
 - Multiple households, store reordering, a combined list across stores,
   prices, brands, substitutions, imports, and
-  shopping history.
+  a shopping history screen.
