@@ -54,6 +54,13 @@ active lists do not need a migration. Once a list receives its first timing
 write or is reset, older builds can no longer change its checkmarks or reset
 it, so both shoppers should sync and reload from the update banner.
 
+## Releasing item prices
+
+Deploy the updated Firestore rules before the new Hosting build; older rules
+reject a catalog item with `priceCents`. No migration is needed. An older build
+drops an item's price when it renames or moves that item, so both shoppers
+should reload from the update banner before setting prices.
+
 ## Moving to stores (historical)
 
 Households created before stores existed keep their sections, catalog, list, and ordering directly under the household. `scripts/migrateToStores.ts` copies them into `households/<household>/stores/trader-joes` with the same document IDs, in one atomic write, then checks the counts. It uses the same credentials as production setup, asks you to type the project ID, and stops without changes if the household already has stores.

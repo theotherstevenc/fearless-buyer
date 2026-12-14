@@ -26,6 +26,20 @@ describe('GroceryListTab', () => {
     render(<GroceryListTab {...props()} />)
     expect(screen.queryByRole('button', { name: /quantity|edit/i })).not.toBeInTheDocument()
   })
+  it('shows no estimate until a listed item has a price', () => {
+    render(<GroceryListTab {...props()} />)
+    expect(screen.queryByText(/Estimated total/)).not.toBeInTheDocument()
+  })
+  it('estimates the list total from prices and quantities, noting unpriced items', () => {
+    const callbacks = props()
+    const catalog = callbacks.data.catalog.map((item) =>
+      item.id === 'apples' ? { ...item, priceCents: 125 } : item,
+    )
+    render(<GroceryListTab {...callbacks} data={{ ...callbacks.data, catalog }} />)
+    expect(screen.getByText(/Estimated total/).closest('p')).toHaveTextContent(
+      'Est. Estimated total $3.75 · 1 without a price',
+    )
+  })
   it('shows amounts other than 1 next to the item, and counts rows rather than units', () => {
     const callbacks = props()
     const items = {

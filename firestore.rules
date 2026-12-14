@@ -142,10 +142,15 @@ service cloud.firestore {
       return (!('quantity' in data) && !('unit' in data)) ||
         (data.quantity is int && data.quantity > 0 && 'unit' in data && validUnit(data.unit));
     }
+    // The optional price is whole cents per unit, capped at $9,999.99.
+    function validPrice(data) {
+      return !('priceCents' in data) ||
+        (data.priceCents is int && data.priceCents >= 0 && data.priceCents <= 999999);
+    }
     function validCatalog(data, householdId, storeId) {
-      return data.keys().hasOnly(['name', 'sectionId', 'sortOrder', 'quantity', 'unit', 'updatedAt']) &&
+      return data.keys().hasOnly(['name', 'sectionId', 'sortOrder', 'quantity', 'unit', 'priceCents', 'updatedAt']) &&
         validName(data.name) && data.sortOrder is int && data.sortOrder >= 0 &&
-        validUsualAmount(data) &&
+        validUsualAmount(data) && validPrice(data) &&
         data.sectionId is string && existsAfter(sectionPath(householdId, storeId, data.sectionId));
     }
     function countIncreased(householdId, storeId, sectionId, itemId) {

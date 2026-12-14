@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 import { describeAmount, formatAmount, getAmount } from '../lib/amounts'
 import { groupGroceries } from '../lib/groceries'
+import { formatPrice, getEstimatedTotal } from '../lib/prices'
 import { describeTripDuration } from '../lib/tripTiming'
 import type { TripTiming } from '../lib/tripTiming'
 import type { StoreData } from '../schemas/models'
@@ -39,6 +40,7 @@ export const GroceryListTab = ({
   const items = groupGroceries(data.sections, data.catalog, data.list, 'list').flatMap((group) => group.items)
   const selected = Object.values(data.list.items)
   const completed = selected.filter((item) => item.completed).length
+  const estimate = getEstimatedTotal(data.catalog, data.list)
   const hasStartedTrip = data.list.tripEvents?.some((event) => event.before === false && event.after === true)
   const showWrapped = tripTiming && selected.length > 0 && completed === selected.length
   const tripPhrase = showWrapped ? describeTripDuration(tripTiming) : null
@@ -93,9 +95,19 @@ export const GroceryListTab = ({
       )}
       {(items.length > 0 || hasStartedTrip) && (
         <div className="list-footer">
-          <p>
-            {completed} of {selected.length} in cart
-          </p>
+          <div>
+            <p>
+              {completed} of {selected.length} in cart
+            </p>
+            {estimate.pricedCount > 0 && (
+              <p className="list-estimate">
+                <span aria-hidden="true">Est. </span>
+                <span className="sr-only">Estimated total </span>
+                <span className="list-estimate-total">{formatPrice(estimate.totalCents)}</span>
+                {estimate.unpricedCount > 0 && ` · ${estimate.unpricedCount} without a price`}
+              </p>
+            )}
+          </div>
           <button className="button-primary" disabled={isResetDisabled} onClick={() => setIsResetOpen(true)}>
             <RotateCcw size={18} aria-hidden="true" />
             New list

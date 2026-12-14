@@ -299,6 +299,24 @@ describe('catalog and section integrity', () => {
     expect(cleared).not.toHaveProperty('quantity')
     expect(cleared).not.toHaveProperty('unit')
   })
+  it('saves a price on a new item, edits and keeps it through a rename, then clears it', async () => {
+    const catalog = [{ id: 'lemons', name: 'Lemons', sectionId: 'produce', sortOrder: 0 }]
+    const id = await services.saveCatalogItem(storeId, 'Limes', 'produce', catalog, 0, undefined, 129)
+    const limes = doc(one, `${path}/catalog/${id}`)
+    expect((await getDoc(limes)).data()).toMatchObject({ name: 'Limes', priceCents: 129 })
+    await services.savePrice(storeId, id, 0)
+    expect((await getDoc(limes)).data()?.priceCents).toBe(0)
+    await services.savePrice(storeId, id, 99)
+    expect((await getDoc(doc(one, `${path}/metadata/ordering`))).data()?.revision).toBe(1)
+    const item = { id, name: 'Limes', sectionId: 'produce', sortOrder: 1, priceCents: 99 }
+    await services.saveCatalogItem(storeId, 'Key limes', 'produce', [...catalog, item], 1, item)
+    expect((await getDoc(limes)).data()).toMatchObject({ name: 'Key limes', priceCents: 99 })
+    await services.savePrice(storeId, id, undefined)
+    expect((await getDoc(limes)).data()).not.toHaveProperty('priceCents')
+  })
+  it.each([-1, 1.5, '3.99', 1_000_000])('denies an invalid price %o', async (priceCents) => {
+    await assertFails(updateDoc(doc(one, `${path}/catalog/lemons`), { priceCents }))
+  })
   it.each([
     { quantity: 2 },
     { unit: 'lb' },

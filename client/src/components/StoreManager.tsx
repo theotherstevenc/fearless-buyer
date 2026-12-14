@@ -9,6 +9,7 @@ import {
   removeEmptySection,
   reorder,
   saveCatalogItem,
+  savePrice,
   saveSection,
 } from '../services/groceries'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -16,7 +17,12 @@ import { Modal } from './Modal'
 import { MoveItemDialog } from './MoveItemDialog'
 import { SectionItems } from './SectionItems'
 import { SectionList } from './SectionList'
-import { itemMoveButtonId, itemRenameButtonId, sectionRenameButtonId } from './storeManagerIds'
+import {
+  itemMoveButtonId,
+  itemPriceButtonId,
+  itemRenameButtonId,
+  sectionRenameButtonId,
+} from './storeManagerIds'
 
 const UNTITLED_ITEM_NAME = 'Untitled item'
 const UNTITLED_SECTION_NAME = 'Untitled section'
@@ -39,6 +45,7 @@ export const StoreManager = ({
 }: StoreManagerProps) => {
   const [editingSectionId, setEditingSectionId] = useState<string | undefined>()
   const [editingItemId, setEditingItemId] = useState<string | undefined>()
+  const [editingPriceItemId, setEditingPriceItemId] = useState<string | undefined>()
   const [movingItem, setMovingItem] = useState<CatalogItem | undefined>()
   const [deletingItem, setDeletingItem] = useState<CatalogItem | undefined>()
   const [deletingSection, setDeletingSection] = useState<Section | undefined>()
@@ -48,7 +55,7 @@ export const StoreManager = ({
   const { run, isBusy, error, clearError } = useOperation()
   const groups = groupGroceries(data.sections, data.catalog, data.list, 'manage')
   const disabled = isBusy || isDisabled
-  const isEditingName = !!editingSectionId || !!editingItemId
+  const isEditingInline = !!editingSectionId || !!editingItemId || !!editingPriceItemId
   const operate = (operation: () => Promise<void>): Promise<boolean> =>
     run(operation, 'Store management failed')
   // Inline edits unmount their input, so return keyboard focus to the control that started them.
@@ -76,15 +83,24 @@ export const StoreManager = ({
       clearTimeout(highlightTimer)
     }
   }, [isMovedItemPlaced, movedItem, movingItem])
+  // Only one inline edit is open at a time.
   const startSectionRename = (sectionId: string) => {
     clearError()
     setEditingItemId(undefined)
+    setEditingPriceItemId(undefined)
     setEditingSectionId(sectionId)
   }
   const startItemRename = (itemId: string) => {
     clearError()
     setEditingSectionId(undefined)
+    setEditingPriceItemId(undefined)
     setEditingItemId(itemId)
+  }
+  const startPriceEdit = (itemId: string) => {
+    clearError()
+    setEditingSectionId(undefined)
+    setEditingItemId(undefined)
+    setEditingPriceItemId(itemId)
   }
   const handleSectionAdd = async () => {
     let newSectionId = ''
@@ -127,7 +143,7 @@ export const StoreManager = ({
       restoreFocusRef={restoreFocusRef}
       onClose={() => {
         // Escape cancels an inline edit instead of closing the whole dialog.
-        if (!isBusy && !isEditingName) onClose()
+        if (!isBusy && !isEditingInline) onClose()
       }}
     >
       <p className="sr-only" role="status">
@@ -166,6 +182,7 @@ export const StoreManager = ({
             section={section}
             items={items}
             editingItemId={editingItemId}
+            editingPriceItemId={editingPriceItemId}
             highlightedItemId={isMovedItemPlaced ? movedItem?.id : undefined}
             isDisabled={disabled}
             onAdd={() => void handleItemAdd(section)}
@@ -178,6 +195,12 @@ export const StoreManager = ({
             onFinishRename={(item, shouldRestoreFocus) => {
               setEditingItemId(undefined)
               if (shouldRestoreFocus) setPendingFocusId(itemRenameButtonId(item.id))
+            }}
+            onStartPriceEdit={(item) => startPriceEdit(item.id)}
+            onSavePrice={(item, priceCents) => operate(() => savePrice(data.storeId, item.id, priceCents))}
+            onFinishPriceEdit={(item, shouldRestoreFocus) => {
+              setEditingPriceItemId(undefined)
+              if (shouldRestoreFocus) setPendingFocusId(itemPriceButtonId(item.id))
             }}
             onMove={setMovingItem}
             onDelete={(item) => {

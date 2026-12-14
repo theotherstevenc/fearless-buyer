@@ -10,11 +10,16 @@ export const quantitySchema = z.number().int().positive('Quantity must be a whol
 export const UNITS = ['count', 'lb', 'oz'] as const
 export const unitSchema = z.enum(UNITS)
 export const amountSchema = z.object({ quantity: quantitySchema, unit: unitSchema })
+// Whole cents avoid floating-point rounding. The cap matches the security rules.
+export const MAX_PRICE_CENTS = 999_999
+export const priceCentsSchema = z.number().int().nonnegative().max(MAX_PRICE_CENTS)
 // `quantity` and `unit` are the item's usual amount; both are omitted for the default of 1 (count).
+// `priceCents` is an optional price per unit (each, per lb, or per oz), used only for list estimates.
 export const catalogItemSchema = sectionSchema.omit({ itemCount: true }).extend({
   sectionId: z.string().min(1),
   quantity: quantitySchema.optional(),
   unit: unitSchema.optional(),
+  priceCents: priceCentsSchema.optional(),
 })
 export const storeSchema = z.object({
   name: nameSchema,

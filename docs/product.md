@@ -51,7 +51,10 @@ This is the current v1 behavior. Why things work this way is recorded in
   catalog.
 - Only check and remove controls appear here; items are never edited from
   this tab.
-- A footer shows "N of M in cart" and **New list**. New list asks for
+- A footer shows "N of M in cart" and **New list**. Once any listed item has
+  a price, the footer also shows an estimated total, such as "Est. $23.40",
+  that sums each price times its list quantity, checked or not. Unpriced items
+  are left out and counted ("· 2 without a price"). New list asks for
   confirmation, then clears every selection and checkmark in the current
   store. The catalog and store order stay as they are. There is no automatic
   weekly reset.
@@ -104,11 +107,22 @@ This is the current v1 behavior. Why things work this way is recorded in
 
 ## Adding items and managing the store
 
-- The header **+** opens "Add item". It needs a name and a section. It saves to
-  the current store's catalog only; it doesn't add the item to the list.
+- The header **+** opens "Add item". It needs a name and a section, and takes
+  an optional price. It saves to the current store's catalog only; it doesn't
+  add the item to the list. Enter moves from the name to the price, then to
+  the section choices.
+- Prices are optional and used only for the Grocery List estimate. A price is
+  per unit of the item's usual amount: each for counts, per pound for lb, and
+  per ounce for oz. Prices are dollars and cents from $0.00 to $9,999.99, kept
+  per store, and shared by both members.
+- In the store manager, each item row has a **$** button next to rename. It
+  opens the price in place, and the button becomes a ✓ that saves, like
+  rename. Enter or leaving the field also saves; Escape cancels. Clearing the
+  field removes the price. Prices show only while editing; the **$** icon sits
+  in a green-tinted, ringed circle when the item has a price.
 - The store manager is titled with the store, e.g. "Trader Joe's, your route".
-- Both members can add, rename, move, reorder, and delete sections and items in
-  the store manager.
+- Both members can add, rename, move, reorder, and delete sections and items,
+  and set item prices, in the store manager.
 - The store manager lists every item, including ones already on the Grocery
   List.
 - Sections and items reorder by holding a row and dragging (a 300 ms hold, so
@@ -170,5 +184,6 @@ This is the current v1 behavior. Why things work this way is recorded in
 - Catalog search. It was removed for now; the filter helper remains in
   `lib/groceries.ts` so it can return.
 - Multiple households, store reordering, a combined list across stores,
-  prices, brands, substitutions, imports, and
-  a shopping history screen.
+  brands, substitutions, imports, and a shopping history screen.
+- Showing prices outside the store manager and the list estimate, sales or
+  price history, tax, and currencies other than US dollars.
