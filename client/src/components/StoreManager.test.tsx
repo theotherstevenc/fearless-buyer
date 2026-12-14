@@ -2,7 +2,13 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { deleteCatalogItem, removeEmptySection, saveCatalogItem, saveSection } from '../services/groceries'
+import {
+  deleteCatalogItem,
+  removeEmptySection,
+  saveCatalogItem,
+  savePrice,
+  saveSection,
+} from '../services/groceries'
 import { fixtureData } from '../test/fixtures'
 import { StoreManager } from './StoreManager'
 
@@ -11,6 +17,7 @@ vi.mock('../services/groceries', () => ({
   removeEmptySection: vi.fn(),
   reorder: vi.fn(),
   saveCatalogItem: vi.fn(),
+  savePrice: vi.fn(),
   saveSection: vi.fn(),
 }))
 
@@ -18,6 +25,7 @@ beforeEach(() => {
   vi.mocked(deleteCatalogItem).mockReset().mockResolvedValue(undefined)
   vi.mocked(removeEmptySection).mockReset().mockResolvedValue(undefined)
   vi.mocked(saveCatalogItem).mockReset().mockResolvedValue('new-item')
+  vi.mocked(savePrice).mockReset().mockResolvedValue(undefined)
   vi.mocked(saveSection).mockReset().mockResolvedValue('new-section')
 })
 
@@ -159,6 +167,65 @@ describe('StoreManager', () => {
     )
     expect(screen.queryByRole('textbox', { name: 'Rename section Produce' })).not.toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Rename Produce' })).toHaveFocus())
+  })
+
+  it('edits an item price in place, saving with the check button, then returns focus', async () => {
+    const catalog = fixtureData.catalog.map((item) =>
+      item.id === 'peas' ? { ...item, priceCents: 299, quantity: 1, unit: 'lb' as const } : item,
+    )
+    render(
+      <StoreManager
+        storeName="Trader Joe's"
+        data={{ ...fixtureData, catalog }}
+        isDisabled={false}
+        onClose={vi.fn()}
+      />,
+    )
+    const user = userEvent.setup()
+    const priceButton = screen.getByRole('button', { name: 'Edit price for Peas, now $2.99 per pound' })
+    expect(screen.queryByText(/\$2\.99/)).not.toBeInTheDocument()
+    expect(priceButton.querySelector('.price-badge')).toBeInTheDocument()
+    const unpricedButton = screen.getByRole('button', { name: 'Set price for Apples' })
+    expect(unpricedButton.querySelector('.price-badge')).not.toBeInTheDocument()
+
+    await user.click(priceButton)
+    const input = screen.getByRole('textbox', { name: 'Price for Peas, per pound' })
+    expect(input).toHaveValue('2.99')
+    await user.clear(input)
+    await user.type(input, '3.49')
+    await user.click(screen.getByRole('button', { name: 'Save price for Peas' }))
+
+    expect(savePrice).toHaveBeenCalledExactlyOnceWith('trader-joes', 'peas', 349)
+    expect(screen.queryByRole('textbox', { name: /Price for Peas/ })).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: /Edit price for Peas/ })).toHaveFocus())
+  })
+
+  it('clears a price when left blank, and keeps the editor open on an invalid price', async () => {
+    const catalog = fixtureData.catalog.map((item) =>
+      item.id === 'lemons' ? { ...item, priceCents: 79 } : item,
+    )
+    render(
+      <StoreManager
+        storeName="Trader Joe's"
+        data={{ ...fixtureData, catalog }}
+        isDisabled={false}
+        onClose={vi.fn()}
+      />,
+    )
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Set price for Apples' }))
+    await user.type(screen.getByRole('textbox', { name: 'Price for Apples, each' }), 'cheap{Enter}')
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a price like 3.99.')
+    expect(screen.getByRole('textbox', { name: 'Price for Apples, each' })).toHaveFocus()
+    expect(savePrice).not.toHaveBeenCalled()
+
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Edit price for Lemons, now $0.79' }))
+    await user.clear(screen.getByRole('textbox', { name: 'Price for Lemons, each' }))
+    await user.keyboard('{Enter}')
+
+    expect(savePrice).toHaveBeenCalledExactlyOnceWith('trader-joes', 'lemons', undefined)
   })
 
   it('cancels an inline rename with Escape without saving or closing the dialog', async () => {

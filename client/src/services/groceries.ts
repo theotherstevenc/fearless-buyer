@@ -20,6 +20,7 @@ import {
   catalogItemSchema,
   nameSchema,
   orderingSchema,
+  priceCentsSchema,
   sectionSchema,
   selectionSchema,
   storeSchema,
@@ -90,6 +91,18 @@ export const saveUsualAmount = async (storeId: string, itemId: string, amount: A
   await updateDoc(doc(getStoreRefs(storeId).catalogRef, itemId), {
     quantity: isDefault ? deleteField() : quantity,
     unit: isDefault ? deleteField() : unit,
+  })
+}
+
+// Like the usual amount, the price isn't part of the store layout: a plain write with no revision
+// bump. `undefined` removes the price.
+export const savePrice = async (
+  storeId: string,
+  itemId: string,
+  priceCents: number | undefined,
+): Promise<void> => {
+  await updateDoc(doc(getStoreRefs(storeId).catalogRef, itemId), {
+    priceCents: priceCents === undefined ? deleteField() : priceCentsSchema.parse(priceCents),
   })
 }
 
@@ -183,6 +196,7 @@ export const saveCatalogItem = async (
   catalog: CatalogItem[],
   expectedRevision: number,
   existing?: CatalogItem,
+  newPriceCents?: number,
 ): Promise<string> => {
   const { sectionsRef, catalogRef, orderRef } = getStoreRefs(storeId)
   const ref = existing ? doc(catalogRef, existing.id) : doc(catalogRef)
@@ -202,12 +216,14 @@ export const saveCatalogItem = async (
             -1,
             ...catalog.filter((item) => item.sectionId === sectionId).map((item) => item.sortOrder),
           ) + 1
-    // Renames and moves keep the item's usual amount.
+    // Renames and moves keep the item's usual amount and price; a new item may start with a price.
     const usualAmount =
       stored?.quantity !== undefined && stored.unit !== undefined
         ? { quantity: stored.quantity, unit: stored.unit }
         : {}
-    const item = catalogItemSchema.parse({ name, sectionId, sortOrder, ...usualAmount })
+    const priceCents = stored ? stored.priceCents : newPriceCents
+    const price = priceCents === undefined ? {} : { priceCents }
+    const item = catalogItemSchema.parse({ name, sectionId, sortOrder, ...usualAmount, ...price })
     if (!stored || stored.sectionId !== sectionId) {
       transaction.update(section.ref, {
         itemCount: sectionSchema.parse(section.data()).itemCount + 1,

@@ -36,6 +36,10 @@ Dated session history from before this split is in Git
   overlay (confetti, playful time, encouragement). It changes Firestore rules,
   so follow "Releasing shopping trip timing" in `deploying.md`. Committed
   locally only; not pushed or deployed.
+- Branch `feat-item-prices` adds optional per-item prices (set in Add item or
+  with the store manager's **$** button) and an estimated total in the list
+  footer. It changes Firestore rules, so follow "Releasing item prices" in
+  `deploying.md`. Not committed, pushed, or deployed yet.
 
 ## Start next session with
 

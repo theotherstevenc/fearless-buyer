@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, KeyboardEvent } from 'react'
 
 import { useConfirmThenClose } from '../hooks/useConfirmThenClose'
 import { useOperation } from '../hooks/useOperation'
 import { sortSections } from '../lib/groceries'
+import { parsePrice } from '../lib/prices'
 import { nameSchema } from '../schemas/models'
 import type { StoreData, Section } from '../schemas/models'
 import { saveCatalogItem } from '../services/groceries'
@@ -19,10 +20,13 @@ export const ItemEditor = ({ data, onClose }: ItemEditorProps) => {
   const sections = sortSections(data.sections)
   const [name, setName] = useState('')
   const [pendingSectionId, setPendingSectionId] = useState<string | undefined>()
+  const [price, setPrice] = useState('')
   const [nameError, setNameError] = useState('')
+  const [priceError, setPriceError] = useState('')
   const { run, error: saveError, clearError } = useOperation()
   const error = nameError || saveError
   const nameInputRef = useRef<HTMLInputElement>(null)
+  const priceInputRef = useRef<HTMLInputElement>(null)
   const firstSectionRef = useRef<HTMLButtonElement>(null)
   const isBusy = !!pendingSectionId
   const { isOpen, confirmedId, confirmThenClose } = useConfirmThenClose(onClose)
@@ -34,11 +38,31 @@ export const ItemEditor = ({ data, onClose }: ItemEditorProps) => {
     nameInputRef.current?.focus()
     return undefined
   }
-  // Enter can't pick a section on the user's behalf, so it moves focus to the section choices.
-  const handleSubmit = (event: FormEvent) => {
+  // The price is optional; `null` means the typed price is invalid.
+  const validatePrice = (): number | undefined | null => {
+    const parsed = parsePrice(price)
+    if (parsed.isValid) {
+      setPriceError('')
+      return parsed.priceCents
+    }
+    setPriceError(parsed.error)
+    priceInputRef.current?.focus()
+    return null
+  }
+  // With two fields the browser no longer submits on Enter, so Enter in the name moves to the price.
+  const handleNameKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter') return
     event.preventDefault()
     if (!validateName()) return
     setNameError('')
+    priceInputRef.current?.focus()
+  }
+  // Enter can't pick a section on the user's behalf, so it moves focus to the section choices.
+  const handleSubmit = (event: FormEvent | KeyboardEvent<HTMLInputElement>) => {
+    event.preventDefault()
+    if (!validateName()) return
+    setNameError('')
+    if (validatePrice() === null) return
     clearError()
     firstSectionRef.current?.focus()
   }
@@ -46,9 +70,19 @@ export const ItemEditor = ({ data, onClose }: ItemEditorProps) => {
     const validName = validateName()
     if (!validName) return
     setNameError('')
+    const priceCents = validatePrice()
+    if (priceCents === null) return
     setPendingSectionId(section.id)
     const isSaved = await run(async () => {
-      await saveCatalogItem(data.storeId, validName, section.id, data.catalog, data.revision)
+      await saveCatalogItem(
+        data.storeId,
+        validName,
+        section.id,
+        data.catalog,
+        data.revision,
+        undefined,
+        priceCents,
+      )
     }, 'Catalog save failed')
     if (isSaved) confirmThenClose(section.id)
     else setPendingSectionId(undefined)
@@ -76,12 +110,46 @@ export const ItemEditor = ({ data, onClose }: ItemEditorProps) => {
             value={name}
             readOnly={isBusy}
             onChange={(event) => setName(event.target.value)}
+            onKeyDown={handleNameKeyDown}
             aria-describedby={error ? 'item-error' : undefined}
           />
         </label>
         {error && (
           <p id="item-error" className="error" role="alert">
             {error}
+          </p>
+        )}
+        <div className="field">
+          <label htmlFor="item-price">
+            Price <span className="field-hint">(optional, each)</span>
+          </label>
+          <span className="price-input">
+            <span className="price-input-symbol" aria-hidden="true">
+              $
+            </span>
+            <input
+              ref={priceInputRef}
+              id="item-price"
+              inputMode="decimal"
+              enterKeyHint="next"
+              maxLength={12}
+              autoComplete="off"
+              placeholder="0.00"
+              data-1p-ignore
+              value={price}
+              readOnly={isBusy}
+              onChange={(event) => setPrice(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') handleSubmit(event)
+              }}
+              aria-invalid={!!priceError}
+              aria-describedby={priceError ? 'item-price-error' : undefined}
+            />
+          </span>
+        </div>
+        {priceError && (
+          <p id="item-price-error" className="error" role="alert">
+            {priceError}
           </p>
         )}
         {sections.length > 0 ? (

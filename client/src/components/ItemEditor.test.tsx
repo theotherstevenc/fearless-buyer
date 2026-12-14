@@ -27,17 +27,55 @@ describe('ItemEditor', () => {
       'bakery',
       fixtureData.catalog,
       0,
+      undefined,
+      undefined,
     )
     expect(screen.getByRole('button', { name: 'Add Bread to Bakery' })).toHaveTextContent('BakeryAdded')
     expect(onClose).not.toHaveBeenCalled()
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
   })
 
-  it('moves focus to the section choices on Enter instead of guessing a section', async () => {
+  it('saves an optional price with the new item', async () => {
+    render(<ItemEditor data={fixtureData} onClose={vi.fn()} />)
+    const user = userEvent.setup()
+    await user.type(screen.getByLabelText('Name'), 'Bread')
+    await user.type(screen.getByLabelText('Price (optional, each)'), '$4.5')
+
+    await user.click(screen.getByRole('button', { name: 'Add Bread to Bakery' }))
+
+    expect(saveCatalogItem).toHaveBeenCalledExactlyOnceWith(
+      'trader-joes',
+      'Bread',
+      'bakery',
+      fixtureData.catalog,
+      0,
+      undefined,
+      450,
+    )
+  })
+
+  it('keeps the dialog open on an invalid price and returns to the price field', async () => {
+    render(<ItemEditor data={fixtureData} onClose={vi.fn()} />)
+    const user = userEvent.setup()
+    await user.type(screen.getByLabelText('Name'), 'Bread')
+    const price = screen.getByLabelText('Price (optional, each)')
+    await user.type(price, '4.999')
+
+    await user.click(screen.getByRole('button', { name: 'Add Bread to Bakery' }))
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a price like 3.99.')
+    expect(price).toHaveFocus()
+    expect(price).toHaveAttribute('aria-invalid', 'true')
+    expect(saveCatalogItem).not.toHaveBeenCalled()
+  })
+
+  it('moves from name to price, then to the section choices on Enter instead of guessing a section', async () => {
     render(<ItemEditor data={fixtureData} onClose={vi.fn()} />)
     const user = userEvent.setup()
 
     await user.type(screen.getByLabelText('Name'), 'Bread{Enter}')
+    expect(screen.getByLabelText('Price (optional, each)')).toHaveFocus()
+    await user.keyboard('{Enter}')
 
     expect(screen.getByRole('button', { name: 'Add Bread to Produce' })).toHaveFocus()
     expect(saveCatalogItem).not.toHaveBeenCalled()

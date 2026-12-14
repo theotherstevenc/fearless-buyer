@@ -22,6 +22,7 @@
   --color-danger-soft: #f9e7e1;
   --color-on-danger: #ffffff;
   --color-success: #2f6b3a;
+  --color-success-soft: #e1efe2;
   --color-on-success: #ffffff;
   --color-overlay: #2b211c;
   --color-confetti-red: #e63946;
@@ -54,6 +55,7 @@
       --color-danger-soft: #3d2220;
       --color-on-danger: #4a1210;
       --color-success: #9fd4a6;
+      --color-success-soft: #1f3a25;
       --color-on-success: #12331a;
       --color-overlay: #000000;
     }
@@ -218,6 +220,12 @@
   }
   .list-footer {
     @apply mt-3 flex items-center justify-between gap-3 rounded-xl bg-soft p-3 text-sm text-muted;
+  }
+  .list-estimate {
+    @apply mt-0.5 tabular-nums;
+  }
+  .list-estimate-total {
+    @apply font-semibold text-foreground;
   }
   /* Always rendered so screen readers announce the finish; the card floats over the list. */
   .trip-wrapped {
@@ -406,6 +414,19 @@
   .field {
     @apply flex flex-col gap-2 text-sm font-medium;
   }
+  .field-hint {
+    @apply font-normal text-muted;
+  }
+  /* A "$" drawn inside the field's left edge; the input pads past it. */
+  .price-input {
+    @apply relative flex;
+  }
+  .price-input-symbol {
+    @apply pointer-events-none absolute inset-y-0 left-3 flex items-center text-base text-muted;
+  }
+  .price-input input {
+    @apply pl-7 tabular-nums;
+  }
   .error {
     @apply rounded-lg bg-danger-soft text-danger p-3 text-sm;
   }
@@ -523,6 +544,22 @@
   .inline-name-input {
     @apply min-h-11 px-2 py-1.5;
   }
+  /* Marks an item with a price: a tinted, ringed circle so it doesn't rely on green alone. */
+  .price-badge {
+    @apply inline-flex size-7 items-center justify-center rounded-full bg-success-soft text-success ring-1 ring-success/60;
+  }
+  .inline-price-form {
+    @apply flex min-w-24 flex-1 flex-wrap items-center gap-2;
+  }
+  .inline-price-name {
+    @apply min-w-0 flex-1 truncate px-1;
+  }
+  .inline-price-form .price-input {
+    @apply w-28 shrink-0;
+  }
+  .inline-price-error {
+    @apply m-0 basis-full px-1 text-sm text-danger;
+  }
   /* Keeps the shared 16px input text, so focusing it doesn't zoom iOS. */
   .keyboard-proxy {
     @apply sr-only;
@@ -579,8 +616,8 @@
   .manage-row-actions {
     @apply flex shrink-0 ml-auto;
   }
-  /* Below this width the handle, label, and five item actions no longer fit on one line. */
-  @container (width < 23.5rem) {
+  /* Below this width the handle, label, and six item actions no longer fit on one line. */
+  @container (width < 26.25rem) {
     .manage-row-actions {
       @apply basis-full justify-end rounded-md bg-soft;
     }
