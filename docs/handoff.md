@@ -19,39 +19,37 @@ Dated session history from before this split is in Git
   `fearless-buyer`). Multiple stores is merged (#20); production migration
   copy and Hosting deployment were previously completed. Both phones are
   updated, and the user confirmed production legacy-document deletion.
-- Legacy-read rule removal and expanded denial tests are merged (#21).
-  Final production rules deployment and post-deploy phone checks are not
-  yet confirmed.
+- The production rules deployed with #25 include the legacy-read removal
+  from #21. The production stores migration does not need to be repeated.
 - Roadmap: `architecture-review.md` §4, one branch per step.
   - Done: 1 Hygiene (#5), 2 CI (#6), 3 Resilience (#12), 4 Offline (#13),
     5 Docs (#14), 6 Structure (#15), 7 Hardening (#16).
   - Next: 8 As needed.
 - Rules-only changes need only a rules deploy; no Hosting build or deploy.
-- Branch `fix-ios-keyboard-modal-position` keeps dialogs above the iOS
-  keyboard and opens the keyboard immediately when adding a store. The user
-  checked it on an iPhone; some movement as the keyboard opens is expected.
-  Committed locally only; not pushed or deployed.
+- Hosting deployed from `main` on 2026-12-12 after #24. It includes the iOS
+  keyboard fix (#22), the per-store A–Z catalog sort, and the tinted,
+  full-width frosted app bar (#24).
+- On 2026-12-13, deployed Firestore rules and Hosting from `b99cde2` (#25),
+  adding usual catalog amounts. CI passed and all 25 live Hosting files
+  matched the production build. The phone release checklist is pending.
+- Branch `feat-trip-wrapped` adds shared trip timing and the store Wrapped
+  overlay (confetti, playful time, encouragement). It changes Firestore rules,
+  so follow "Releasing shopping trip timing" in `deploying.md`. Committed
+  locally only; not pushed or deployed.
 
 ## Start next session with
 
-1. With approval, push `fix-ios-keyboard-modal-position`, open a PR, merge,
-   then build and deploy Hosting. `npm run lint`, root type-check, build, and
-   all 102 client tests passed; rules are unchanged. Run the Layout check below
-   on a phone after deploying.
-2. Confirm whether #21's rules were deployed. If not, with approval run
-   `./node_modules/.bin/firebase deploy --only firestore:rules --project fearless-buyer`.
-   Check both phones can load and switch stores and sync a list change.
-   Do not repeat the production migration copy or legacy deletion.
-   `npm run validate` passed for #21: lint, formatting, root type-check,
-   production build, 100 client tests, and 32 rules tests.
-3. Check `households/home/errors` in the Firebase console for CSP violations
-   and other errors from real-world use. If it stays clean until about
-   2026-12-06, enforce the CSP by renaming the header in `firebase.json`.
-4. On `main`, pull, then create a branch per Step 8 item and plan each one when
+1. On both phones, tap the update banner, then run the release checklist
+   below. Focus on usual amounts, Stores (A–Z), and Layout (frosted bar, keyboard).
+   Record the result in the checklist's "Last run" line.
+2. Check `households/home/errors` in the Firebase console for CSP violations
+   and other errors from real-world use. The 2026-12-06 target has passed; if
+   the log is clean, enforce the CSP by renaming the header in `firebase.json`.
+3. On `main`, pull, then create a branch per Step 8 item and plan each one when
    you start it. Suggested order: Dependabot majors #8–#11, one PR at a time;
    then an immediate mouse drag on desktop instead of the 300 ms hold; then
-   quantity UI, search, and seed import tooling as wanted.
-5. Note any problems found in everyday use as open items.
+   search and seed import tooling as wanted.
+4. Note any problems found in everyday use as open items.
 
 ## Release checklist
 
@@ -74,6 +72,10 @@ passed.
       reopen. New list clears only the current store. Choose items in one store
       on one phone while the other phone is in the other store; both sync.
       Add, rename, and (when empty) delete a store; offline those are disabled.
+      In the Stores dialog, a store's A–Z button switches its catalog between
+      route order and alphabetical (highlighted A–Z icon when on). The choice
+      is per device and survives a reopen. The Grocery List stays in route
+      order.
 - [ ] **Sign out:** online and synced, sign out, then sign back in; data reloads
       from the server. Offline, sign-out keeps the cached data.
 - [ ] **Layout:** the header and tabs condense when scrolling. As soon as the
@@ -85,6 +87,10 @@ passed.
       store opens the keyboard without an extra tap. Section pickers close with
       "✓ Moved" or "✓ Added". The favicon and home-screen icon look right.
 - [ ] **Selection:** rapid catalog taps each animate out, and none come back.
+- [ ] **Usual amounts:** long-press a catalog item, save an amount in lb or oz,
+      then select it. The Grocery List shows the amount and unit on both
+      phones. Reset the usual amount to 1 and verify the next selection uses
+      the default count.
 - [ ] **Reordering:** a long-press drag works on touch, and the arrow buttons
       work from a keyboard.
 - [ ] **Dark mode:** switch the system theme while the app is open; it follows.
