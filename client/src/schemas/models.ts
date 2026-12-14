@@ -27,7 +27,17 @@ export const selectionSchema = z.object({
   unit: unitSchema.optional(),
   completed: z.boolean(),
 })
-export const activeListSchema = z.object({ items: z.record(z.string(), selectionSchema) })
+export const tripEventSchema = z.object({
+  id: z.string().min(1),
+  before: z.boolean().nullable(),
+  after: z.boolean().nullable(),
+  at: z.number().int().nonnegative(),
+})
+export const activeListSchema = z.object({
+  items: z.record(z.string(), selectionSchema),
+  tripId: z.string().min(1).optional(),
+  tripEvents: z.array(tripEventSchema).optional(),
+})
 export const orderingSchema = z.object({ revision: z.number().int().nonnegative() })
 // The two-member policy is enforced by the provisioning script, not by clients.
 export const householdSchema = z.object({ memberUids: z.array(z.string()).min(1) })
@@ -45,6 +55,7 @@ export type Unit = z.infer<typeof unitSchema>
 export type Amount = z.infer<typeof amountSchema>
 export type Selection = z.infer<typeof selectionSchema>
 export type ActiveList = z.infer<typeof activeListSchema>
+export type TripEvent = z.infer<typeof tripEventSchema>
 export interface StoreData {
   storeId: string
   sections: Section[]

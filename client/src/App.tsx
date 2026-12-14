@@ -1,7 +1,7 @@
 import * as Tabs from '@radix-ui/react-tabs'
 import { FirebaseError } from 'firebase/app'
 import { LogOut } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { AppHeader } from './components/AppHeader'
 import { CatalogTab } from './components/CatalogTab'
@@ -23,8 +23,9 @@ import { useStoreData } from './hooks/useStoreData'
 import { useStores } from './hooks/useStores'
 import { getAmount } from './lib/amounts'
 import { getErrorMessage } from './lib/groceries'
+import { getTripId, getTripTiming } from './lib/tripTiming'
 import type { Amount, CatalogItem } from './schemas/models'
-import { resetList, saveUsualAmount, updateSelection } from './services/groceries'
+import { resetList, saveTripTiming, saveUsualAmount, updateSelection } from './services/groceries'
 import { signOutOfDevice } from './services/session'
 
 type ListAction = Parameters<typeof updateSelection>[3]
@@ -62,10 +63,40 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
   const storeSwitchRef = useRef<HTMLButtonElement>(null)
   const [isLogoutOpen, setIsLogoutOpen] = useState(false)
   const [isPickingStore, setIsPickingStore] = useState(false)
+  const lastArchivedTripRef = useRef<string | null>(null)
 
   // Right after a switch, the previous store's data is still in state until the new listeners
   // report, so only show data that belongs to the current store.
   const data = storeData.data && storeData.data.storeId === store?.id ? storeData.data : null
+  const list = data?.list
+  const storeId = data?.storeId
+  const tripId = list ? getTripId(list) : undefined
+  const tripTiming = useMemo(() => (list ? getTripTiming(list) : null), [list])
+  const hasTripTiming = tripTiming !== null
+  const isTripTimingProvisional = !isOnline || storeData.isFromCache || storeData.hasPendingListWrites
+  useEffect(() => {
+    if (!storeId || !tripId || !hasTripTiming || isTripTimingProvisional) return
+    const tripKey = `${storeId}/${tripId}`
+    if (lastArchivedTripRef.current === tripKey) return
+    let isCurrent = true
+    void saveTripTiming(storeId, tripId).then(
+      () => {
+        lastArchivedTripRef.current = tripKey
+      },
+      (failure: unknown) => {
+        if (isCurrent) {
+          fail(
+            failure,
+            'Shopping time save failed',
+            () => 'Could not save your shopping time yet. Switch stores or reload to retry.',
+          )
+        }
+      },
+    )
+    return () => {
+      isCurrent = false
+    }
+  }, [storeId, tripId, hasTripTiming, isTripTimingProvisional, fail])
   const isFromCache = stores.isFromCache || storeData.isFromCache
   const loadError = stores.error || storeData.error
   const isLoading = stores.isLoading || storeData.isLoading || (!!store && !data && !loadError)
@@ -108,7 +139,11 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
     return updateSelection(data.storeId, data.list, itemId, action).then(
       () => true,
       (failure: unknown) => {
-        fail(failure, 'Grocery list change failed')
+        fail(failure, 'Grocery list change failed', (error) =>
+          error instanceof FirebaseError && error.code === 'permission-denied'
+            ? 'Could not save this change. The list may have changed on another device.'
+            : getErrorMessage(error),
+        )
         return false
       },
     )
@@ -225,6 +260,9 @@ const HouseholdApp = ({ userId }: HouseholdAppProps) => {
                 data={data}
                 isBusy={isBusy}
                 isResetDisabled={disabled}
+                isTripTimingProvisional={isTripTimingProvisional}
+                storeName={store?.name}
+                tripTiming={tripTiming}
                 onChoose={() => setTab('catalog')}
                 onComplete={(id, completed) => changeList(id, { type: 'complete', completed })}
                 onRemove={(id) => changeList(id, { type: 'remove' })}

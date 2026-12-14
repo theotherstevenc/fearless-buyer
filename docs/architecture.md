@@ -56,15 +56,16 @@ Everything lives under one provisioned household, `households/{householdId}`
 `…/stores/{storeId}` ([ADR 009](decisions/009-stores-as-scoped-subcollections.md));
 below, `…` stands for `households/{id}/stores/{storeId}`.
 
-| Document                           | Contents                                                                                                                                             |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `households/{id}`                  | `memberUids` (the two Auth UIDs). Clients can read it but never write it.                                                                            |
-| `households/{id}/stores/{storeId}` | `name`, `sortOrder`, `sectionCount`, `lastSectionId`, `updatedAt`. Scripts use a name slug as the ID (`trader-joes`); the app uses auto IDs          |
-| `…/sections/{sectionId}`           | `name`, `sortOrder`, `itemCount`, `lastItemId`, `updatedAt`                                                                                          |
-| `…/catalog/{itemId}`               | `name`, `sectionId`, `sortOrder`, `updatedAt`, and an optional usual amount (`quantity` with `unit`: `count`, `lb`, or `oz`)                         |
-| `…/shoppingLists/active`           | `items`: a map of catalog item ID → `{ quantity, unit?, completed }`, plus `changedItemId` ([ADR 001](decisions/001-single-active-list-document.md)) |
-| `…/metadata/ordering`              | `revision`, the management conflict check ([ADR 003](decisions/003-global-ordering-revision.md))                                                     |
-| `households/{id}/errors/{autoId}`  | Client error reports: `context`, `message`, `stack`, `userAgent`, `uid`, `createdAt`. Write-only ([ADR 008](decisions/008-write-only-error-log.md))  |
+| Document                           | Contents                                                                                                                                                               |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `households/{id}`                  | `memberUids` (the two Auth UIDs). Clients can read it but never write it.                                                                                              |
+| `households/{id}/stores/{storeId}` | `name`, `sortOrder`, `sectionCount`, `lastSectionId`, `updatedAt`. Scripts use a name slug as the ID (`trader-joes`); the app uses auto IDs                            |
+| `…/sections/{sectionId}`           | `name`, `sortOrder`, `itemCount`, `lastItemId`, `updatedAt`                                                                                                            |
+| `…/catalog/{itemId}`               | `name`, `sectionId`, `sortOrder`, `updatedAt`, and an optional usual amount (`quantity` with `unit`: `count`, `lb`, or `oz`)                                           |
+| `…/shoppingLists/active`           | `items`: a map of catalog item ID → `{ quantity, unit?, completed }`, plus list generation and timing events ([ADR 001](decisions/001-single-active-list-document.md)) |
+| `…/shoppingTrips/{tripId}`         | Immutable completed-trip timing: `startedAt`, `finishedAt`, and `durationMs` (milliseconds). No item or shopper details.                                               |
+| `…/metadata/ordering`              | `revision`, the management conflict check ([ADR 003](decisions/003-global-ordering-revision.md))                                                                       |
+| `households/{id}/errors/{autoId}`  | Client error reports: `context`, `message`, `stack`, `userAgent`, `uid`, `createdAt`. Write-only ([ADR 008](decisions/008-write-only-error-log.md))                    |
 
 - IDs are permanent; position is only `sortOrder`. Rows are sorted by section
   order, then item order, then ID as a tie-breaker.
@@ -85,9 +86,11 @@ below, `…` stands for `households/{id}/stores/{storeId}`.
 ([ADR 002](decisions/002-plain-writes-for-list-changes.md)):
 
 - **List changes** (`updateSelection`: choose, check, uncheck, remove) are plain
-  `updateDoc` calls on one `items.<id>` field plus `changedItemId`. Firestore
-  applies them locally right away, queues them while offline, and rolls them
-  back if the rules reject them. They don't block other controls.
+  `updateDoc` calls on one `items.<id>` field. The same write identifies its
+  list generation and appends a timing event when the item's checked or selected
+  state changes. Firestore applies changes locally right away, queues them
+  while offline, and rolls them back if the rules reject them. They don't
+  block other controls.
 - **Everything else** (`resetList`, `saveSection`, `saveCatalogItem`,
   `reorder`, `removeEmptySection`, `deleteCatalogItem`, and the store changes in
   `services/stores.ts`) runs in a transaction. Store changes don't use the

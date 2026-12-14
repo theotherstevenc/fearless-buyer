@@ -3,8 +3,11 @@ import { readFile } from 'node:fs/promises'
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing'
 import type { RulesTestContext, RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import {
+  arrayUnion,
   collection,
+  disableNetwork,
   doc,
+  enableNetwork,
   getDoc,
   getDocs,
   onSnapshot,
@@ -21,6 +24,7 @@ import type { Firestore } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { changeSelection, EMPTY_LIST, StaleRevisionError } from '../client/src/lib/groceries'
+import { getTripId, getTripTiming } from '../client/src/lib/tripTiming'
 import { activeListSchema } from '../client/src/schemas/models'
 
 let env: RulesTestEnvironment
@@ -33,6 +37,17 @@ const householdPath = 'households/home'
 const storeId = 'trader-joes'
 const path = `${householdPath}/stores/${storeId}`
 const otherPath = `${householdPath}/stores/target`
+const activePath = `${path}/shoppingLists/active`
+const tripsPath = `${path}/shoppingTrips`
+const readList = async () => activeListSchema.parse((await getDoc(doc(one, activePath))).data())
+
+const checkOnSecondDevice = (itemId: string, tripId: string, at: number) =>
+  updateDoc(doc(two, activePath), {
+    [`items.${itemId}.completed`]: true,
+    changedItemId: itemId,
+    writeTripId: tripId,
+    tripEvents: arrayUnion({ id: doc(collection(two, tripsPath)).id, before: false, after: true, at }),
+  })
 
 // rules-unit-testing returns the compat Firestore type. Modular SDK functions
 // unwrap compat instances at runtime, so only the static type needs adapting.
@@ -106,7 +121,7 @@ describe('active-list validation', () => {
     const selected = { items: { lemons: { quantity: 1, completed: false } } }
     await services.updateSelection(storeId, selected, 'lemons', { type: 'complete', completed: true })
     expect((await getDoc(list)).data()?.items).toEqual({ lemons: { quantity: 1, completed: true } })
-    await services.updateSelection(storeId, selected, 'lemons', { type: 'remove' })
+    await services.updateSelection(storeId, await readList(), 'lemons', { type: 'remove' })
     expect((await getDoc(list)).data()?.items).toEqual({})
   })
   it('accepts selection, quantity, completion, removal and an atomic empty reset', async () => {
@@ -188,10 +203,7 @@ describe('catalog and section integrity', () => {
     const list = doc(two, `${path}/shoppingLists/active`)
     await Promise.all([
       services.deleteCatalogItem(storeId, 'lemons', 0),
-      runTransaction(two, async (transaction) => {
-        await transaction.get(list)
-        transaction.update(list, 'items.apples.completed', true, 'changedItemId', 'apples')
-      }),
+      checkOnSecondDevice('apples', 'legacy', 1000),
     ])
 
     expect((await getDoc(doc(two, `${path}/catalog/lemons`))).exists()).toBe(false)
@@ -311,7 +323,10 @@ describe('stores', () => {
     const id = await storeServices.createStore('Costco', [])
     const created = `${householdPath}/stores/${id}`
     expect((await getDoc(doc(one, created))).data()).toMatchObject({ name: 'Costco', sectionCount: 0 })
-    expect((await getDoc(doc(one, `${created}/shoppingLists/active`))).data()).toEqual({ items: {} })
+    expect((await getDoc(doc(one, `${created}/shoppingLists/active`))).data()).toEqual({
+      items: {},
+      tripId: expect.any(String),
+    })
     expect((await getDoc(doc(one, `${created}/metadata/ordering`))).data()).toEqual({ revision: 0 })
 
     const store = { id, name: 'Costco', sortOrder: 0, sectionCount: 0 }
@@ -453,6 +468,125 @@ describe('two-session synchronization', () => {
     ])
     expect(results[0].status).toBe('fulfilled')
     expect((await getDoc(ref)).data()).toEqual({ items: {} })
+  })
+})
+
+describe('shopping trip timings', () => {
+  const checkLemonsAt = (list: Awaited<ReturnType<typeof readList>>, at: number) => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(at)
+    try {
+      return services.updateSelection(storeId, list, 'lemons', { type: 'complete', completed: true })
+    } finally {
+      clock.mockRestore()
+    }
+  }
+
+  it('reconciles two shoppers into one immutable timing record and keeps it after New list', async () => {
+    await services.updateSelection(storeId, await readList(), 'lemons', { type: 'select' })
+    await services.updateSelection(storeId, await readList(), 'apples', { type: 'select' })
+    const ref = doc(one, activePath)
+    const list = await readList()
+
+    await disableNetwork(one)
+    try {
+      const locallyChecked = new Promise<void>((resolve, reject) => {
+        const unsubscribe = onSnapshot(
+          ref,
+          (snapshot) => {
+            if (snapshot.metadata.hasPendingWrites) {
+              unsubscribe()
+              try {
+                const pending = activeListSchema.parse(snapshot.data())
+                expect(pending.items.lemons.completed).toBe(true)
+                expect(getTripTiming(pending)).toBeNull()
+                resolve()
+              } catch (error) {
+                reject(error)
+              }
+            }
+          },
+          reject,
+        )
+      })
+      const offlineCheck = checkLemonsAt(list, 1_000)
+      await locallyChecked
+      await checkOnSecondDevice('apples', getTripId(list), 19_000)
+      await enableNetwork(one)
+      await offlineCheck
+    } finally {
+      await enableNetwork(one)
+    }
+
+    expect(getTripTiming(await readList())).toEqual({ startedAt: 1_000, finishedAt: 19_000 })
+    await Promise.all([
+      services.saveTripTiming(storeId, 'legacy'),
+      services.saveTripTiming(storeId, 'legacy'),
+    ])
+    await services.updateSelection(storeId, await readList(), 'lemons', {
+      type: 'complete',
+      completed: false,
+    })
+    await checkLemonsAt(await readList(), 25_000)
+    await services.resetList(storeId)
+    expect(getTripTiming(await readList())).toBeNull()
+    const history = await getDocs(collection(two, tripsPath))
+    expect(history.docs.map((snapshot) => snapshot.data())).toEqual([
+      { startedAt: 1_000, finishedAt: 19_000, durationMs: 18_000 },
+    ])
+    await assertFails(updateDoc(history.docs[0].ref, { durationMs: 10 }))
+    await assertFails(getDocs(collection(env.authenticatedContext('outsider').firestore(), tripsPath)))
+  })
+
+  it('discards unfinished timing on reset and rejects a queued checkmark from the previous list', async () => {
+    await services.resetList(storeId)
+    await services.updateSelection(storeId, await readList(), 'lemons', { type: 'select' })
+    await services.updateSelection(storeId, await readList(), 'apples', { type: 'select' })
+    const list = await readList()
+    await checkOnSecondDevice('apples', getTripId(list), 2_000)
+    const beforeReset = await readList()
+
+    await disableNetwork(one)
+    try {
+      const queued = assertFails(checkLemonsAt(beforeReset, 3_000))
+      const newList = { items: {}, tripId: doc(collection(two, tripsPath)).id }
+      await setDoc(doc(two, activePath), newList)
+      await enableNetwork(one)
+      await queued
+      expect(await readList()).toEqual(newList)
+    } finally {
+      await enableNetwork(one)
+    }
+    expect((await getDocs(collection(two, tripsPath))).empty).toBe(true)
+  })
+
+  it('archives a finish during New list even if the list view has not saved it yet', async () => {
+    await services.updateSelection(storeId, await readList(), 'lemons', { type: 'select' })
+    await checkLemonsAt(await readList(), 7_000)
+    await services.resetList(storeId)
+    expect((await getDoc(doc(two, tripsPath, 'legacy'))).data()).toEqual({
+      startedAt: 7_000,
+      finishedAt: 7_000,
+      durationMs: 0,
+    })
+  })
+
+  it('keeps finished timing when the store and its active list are deleted', async () => {
+    const id = await storeServices.createStore('Costco', [])
+    const section = { id: await services.saveSection(id, 'Produce', [], 0), name: 'Produce', sortOrder: 0 }
+    const itemId = await services.saveCatalogItem(id, 'Pears', section.id, [], 1)
+    const readStoreList = async () =>
+      activeListSchema.parse((await getDoc(services.getStoreRefs(id).listRef)).data())
+    await services.updateSelection(id, await readStoreList(), itemId, { type: 'select' })
+    await services.updateSelection(id, await readStoreList(), itemId, { type: 'complete', completed: true })
+    await services.deleteCatalogItem(id, itemId, 2)
+    await services.removeEmptySection(id, { ...section, itemCount: 0 }, 3)
+    const store = { id, name: 'Costco', sectionCount: 0, sortOrder: 0 }
+    await storeServices.deleteEmptyStore(store, [
+      store,
+      { id: storeId, name: "Trader Joe's", sectionCount: 2, sortOrder: 1 },
+    ])
+    const history = await getDocs(collection(two, householdPath, 'stores', id, 'shoppingTrips'))
+    expect(history.docs.map((snapshot) => snapshot.data().durationMs)).toEqual([0])
   })
 })
 

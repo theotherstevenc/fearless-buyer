@@ -1,15 +1,21 @@
-import { Check, RotateCcw, ShoppingBasket, X } from 'lucide-react'
+import { Check, PartyPopper, RotateCcw, ShoppingBasket, X } from 'lucide-react'
 import { useState } from 'react'
 
 import { describeAmount, formatAmount, getAmount } from '../lib/amounts'
 import { groupGroceries } from '../lib/groceries'
+import { describeTripDuration } from '../lib/tripTiming'
+import type { TripTiming } from '../lib/tripTiming'
 import type { StoreData } from '../schemas/models'
+import { ConfettiBurst } from './ConfettiBurst'
 import { ConfirmDialog } from './ConfirmDialog'
 
 interface GroceryListTabProps {
   data: StoreData
   isBusy: boolean
   isResetDisabled: boolean
+  isTripTimingProvisional: boolean
+  storeName?: string
+  tripTiming: TripTiming | null
   onComplete: (id: string, completed: boolean) => Promise<boolean>
   onRemove: (id: string) => Promise<boolean>
   onReset: () => Promise<boolean>
@@ -20,6 +26,9 @@ export const GroceryListTab = ({
   data,
   isBusy,
   isResetDisabled,
+  isTripTimingProvisional,
+  storeName,
+  tripTiming,
   onComplete,
   onRemove,
   onReset,
@@ -30,6 +39,12 @@ export const GroceryListTab = ({
   const items = groupGroceries(data.sections, data.catalog, data.list, 'list').flatMap((group) => group.items)
   const selected = Object.values(data.list.items)
   const completed = selected.filter((item) => item.completed).length
+  const hasStartedTrip = data.list.tripEvents?.some((event) => event.before === false && event.after === true)
+  const showWrapped = tripTiming && selected.length > 0 && completed === selected.length
+  const tripPhrase = showWrapped ? describeTripDuration(tripTiming) : null
+  const [isWrappedDismissed, setIsWrappedDismissed] = useState(false)
+  // Unchecking an item re-arms the overlay for the next finish.
+  if (!showWrapped && isWrappedDismissed) setIsWrappedDismissed(false)
   return (
     <section aria-label="List">
       {items.length > 0 && (
@@ -76,7 +91,7 @@ export const GroceryListTab = ({
           })}
         </ul>
       )}
-      {items.length > 0 && (
+      {(items.length > 0 || hasStartedTrip) && (
         <div className="list-footer">
           <p>
             {completed} of {selected.length} in cart
@@ -97,6 +112,38 @@ export const GroceryListTab = ({
           </button>
         </div>
       )}
+      {/* Outside the card's transformed container so the fixed layer covers the viewport. */}
+      {showWrapped && !isWrappedDismissed && (
+        <>
+          <div
+            className="trip-wrapped-backdrop"
+            aria-hidden="true"
+            onClick={() => setIsWrappedDismissed(true)}
+          />
+          <ConfettiBurst />
+        </>
+      )}
+      <div className="trip-wrapped" role="status" aria-atomic="true">
+        {tripPhrase && !isWrappedDismissed && (
+          <div className="trip-wrapped-card">
+            <button
+              className="icon-button trip-wrapped-close"
+              onClick={() => setIsWrappedDismissed(true)}
+              aria-label="Close Wrapped"
+            >
+              <X size={18} />
+            </button>
+            <PartyPopper size={40} className="trip-wrapped-icon mx-auto" aria-hidden="true" />
+            <h3 className="trip-wrapped-title">{storeName || 'Fearless'} Wrapped</h3>
+            <p className="trip-wrapped-encouragement">{tripPhrase.encouragement}</p>
+            <p className="trip-wrapped-recap">
+              You checked off your list in {tripPhrase.lead}{' '}
+              <strong className="trip-wrapped-time">{tripPhrase.duration}</strong>.
+            </p>
+            {isTripTimingProvisional && <p className="trip-wrapped-note">Your time may update after sync.</p>}
+          </div>
+        )}
+      </div>
       <ConfirmDialog
         isOpen={isResetOpen}
         title="Start a new list?"

@@ -1,10 +1,9 @@
 import { doc, runTransaction, serverTimestamp } from 'firebase/firestore'
 
-import { EMPTY_LIST } from '../lib/groceries'
 import { db } from '../lib/firebase'
-import { nameSchema, storeSchema } from '../schemas/models'
+import { activeListSchema, nameSchema, storeSchema } from '../schemas/models'
 import type { Store } from '../schemas/models'
-import { getStoreRefs, storesRef } from './groceries'
+import { archiveTripTiming, getStoreRefs, newActiveList, storesRef } from './groceries'
 
 // Store writes run as transactions so they need a connection, like the other management writes.
 // Each store has its own ordering revision, so store-level edits don't touch it.
@@ -14,13 +13,14 @@ export const createStore = async (name: string, stores: Store[]): Promise<string
   const cleanName = nameSchema.parse(name)
   const { storeRef, listRef, orderRef } = getStoreRefs(doc(storesRef).id)
   const sortOrder = Math.max(-1, ...stores.map((store) => store.sortOrder)) + 1
+  const list = newActiveList()
   await runTransaction(db, async (transaction) => {
     await transaction.get(storeRef)
     transaction.set(storeRef, {
       ...storeSchema.parse({ name: cleanName, sortOrder, sectionCount: 0 }),
       updatedAt: serverTimestamp(),
     })
-    transaction.set(listRef, EMPTY_LIST)
+    transaction.set(listRef, list)
     transaction.set(orderRef, { revision: 0 })
   })
   return storeRef.id
@@ -46,6 +46,9 @@ export const deleteEmptyStore = async (store: Store, stores: Store[]): Promise<v
     if (storeSchema.parse(current.data()).sectionCount !== 0) {
       throw new Error("Remove this store's sections in the store manager before deleting it.")
     }
+    const snapshot = await transaction.get(listRef)
+    if (snapshot.exists())
+      await archiveTripTiming(transaction, storeRef, activeListSchema.parse(snapshot.data()))
     transaction.delete(storeRef)
     transaction.delete(listRef)
     transaction.delete(orderRef)

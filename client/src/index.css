@@ -24,6 +24,11 @@
   --color-success: #2f6b3a;
   --color-on-success: #ffffff;
   --color-overlay: #2b211c;
+  --color-confetti-red: #e63946;
+  --color-confetti-gold: #f4b400;
+  --color-confetti-green: #2a9d8f;
+  --color-confetti-blue: #4895ef;
+  --color-confetti-cream: #fff1d6;
 }
 
 @layer base {
@@ -213,6 +218,70 @@
   }
   .list-footer {
     @apply mt-3 flex items-center justify-between gap-3 rounded-xl bg-soft p-3 text-sm text-muted;
+  }
+  /* Always rendered so screen readers announce the finish; the card floats over the list. */
+  .trip-wrapped {
+    @apply pointer-events-none fixed inset-x-4 top-1/2 z-30 mx-auto max-w-sm -translate-y-1/2;
+  }
+  .trip-wrapped-card {
+    @apply pointer-events-auto relative overflow-hidden rounded-2xl bg-brand-surface px-6 pt-8 pb-6 text-center font-display text-on-brand shadow-2xl;
+    animation:
+      wrapped-pop-in 420ms cubic-bezier(0.34, 1.56, 0.64, 1),
+      wrapped-float 3s ease-in-out 420ms infinite;
+  }
+  /* A light sweep crosses the card twice after it lands. */
+  .trip-wrapped-card::after {
+    @apply pointer-events-none absolute inset-0 content-[''];
+    background: linear-gradient(
+      110deg,
+      transparent 35%,
+      color-mix(in srgb, var(--color-on-brand) 22%, transparent) 50%,
+      transparent 65%
+    );
+    transform: translateX(-100%);
+    animation: wrapped-shine 1.4s ease-in-out 400ms 2;
+  }
+  /* Softly blurs the app behind the Wrapped card; tapping it closes the card. */
+  .trip-wrapped-backdrop {
+    @apply fixed inset-0 z-20 bg-overlay/15 backdrop-blur-[3px];
+    animation: modal-fade-in 240ms ease-out;
+  }
+  /* Sits between the list and the Wrapped card; pieces fall once and fade out. */
+  .confetti {
+    @apply pointer-events-none fixed inset-0 z-20 overflow-hidden;
+  }
+  .confetti-piece {
+    @apply absolute -top-4 h-3 w-2 rounded-xs opacity-0;
+    left: var(--confetti-left);
+    background: var(--confetti-color);
+    animation: confetti-fall var(--confetti-duration) cubic-bezier(0.25, 0.4, 0.55, 1) var(--confetti-delay)
+      forwards;
+  }
+  .confetti-ribbon {
+    @apply h-4 w-1;
+  }
+  .trip-wrapped-close {
+    @apply absolute top-1 right-1 text-on-brand hover:bg-on-brand/15;
+  }
+  .trip-wrapped-title {
+    @apply mt-3 mb-4 text-3xl font-bold leading-tight text-balance;
+  }
+  .trip-wrapped-icon {
+    animation: wrapped-wiggle 900ms ease-in-out 300ms 2;
+  }
+  .trip-wrapped-encouragement,
+  .trip-wrapped-recap {
+    @apply text-xl leading-snug text-balance;
+  }
+  /* A dashed, receipt-style frame sets the recap apart from the encouragement. */
+  .trip-wrapped-recap {
+    @apply mt-6 rounded-xl border-2 border-dashed border-on-brand/50 bg-on-brand/10 px-4 py-3;
+  }
+  .trip-wrapped-time {
+    @apply font-bold whitespace-nowrap;
+  }
+  .trip-wrapped-note {
+    @apply mt-3 font-sans text-sm opacity-85;
   }
   .rows {
     @apply m-0 list-none rounded-xl border border-border bg-surface p-0 overflow-hidden;
@@ -581,6 +650,50 @@
 }
 .modal-content[data-state='closed'] {
   animation: modal-settle-out 180ms ease-in forwards;
+}
+@keyframes wrapped-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+@keyframes confetti-fall {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--confetti-drift), 105vh) rotate(var(--confetti-spin));
+  }
+}
+@keyframes wrapped-float {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes wrapped-shine {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes wrapped-wiggle {
+  0%,
+  100% {
+    transform: rotate(0) scale(1);
+  }
+  25% {
+    transform: rotate(-14deg) scale(1.15);
+  }
+  50% {
+    transform: rotate(10deg) scale(1.15);
+  }
+  75% {
+    transform: rotate(-6deg) scale(1.05);
+  }
 }
 @keyframes modal-fade-in {
   from {
